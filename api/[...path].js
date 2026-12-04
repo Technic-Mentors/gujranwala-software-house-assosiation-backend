@@ -1,5 +1,6 @@
 // Vercel serverless entry point for the GSHA Express API.
 import 'dotenv/config';
+import mongoose from 'mongoose';
 import app from '../src/app.js';
 import { connectDB } from '../src/config/db.js';
 import { seedIfEmpty } from '../src/seed/seedData.js';
@@ -7,6 +8,9 @@ import { seedIfEmpty } from '../src/seed/seedData.js';
 let initPromise = null;
 
 function init() {
+  if (mongoose.connection.readyState !== 1) {
+    initPromise = null;
+  }
   if (!initPromise) {
     initPromise = (async () => {
       await connectDB();
