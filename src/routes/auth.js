@@ -121,8 +121,8 @@ router.post('/register-company', async (req, res) => {
 router.post('/register-buyer', async (req, res) => {
   try {
     const { name, email, password, consentGiven } = req.body;
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: 'Name, email, and password are required.' });
+    if (!name || !email) {
+      return res.status(400).json({ error: 'Name and email are required.' });
     }
     if (!consentGiven) {
       return res.status(400).json({ error: 'Privacy consent is required.' });
@@ -130,7 +130,7 @@ router.post('/register-buyer', async (req, res) => {
     const existing = await User.findOne({ email: email.toLowerCase() });
     if (existing) return res.status(409).json({ error: 'Email already registered.' });
 
-    const passwordHash = await User.hashPassword(password);
+    const passwordHash = await User.hashPassword(password || crypto.randomBytes(24).toString('hex'));
     const verificationToken = crypto.randomBytes(20).toString('hex');
     const otp = generateOtp();
     const user = await User.create({
