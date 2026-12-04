@@ -2,17 +2,13 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
 import VerificationRecord from '../models/VerificationRecord.js';
 import Company from '../models/Company.js';
 import { authenticate } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
+import { PRIVATE_UPLOAD_DIR as UPLOAD_DIR, ensureDir } from '../config/paths.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PRIVATE_UPLOAD_DIR = path.resolve(__dirname, '../../private_uploads');
-if (!fs.existsSync(PRIVATE_UPLOAD_DIR)) {
-  fs.mkdirSync(PRIVATE_UPLOAD_DIR, { recursive: true });
-}
+const PRIVATE_UPLOAD_DIR = ensureDir(UPLOAD_DIR);
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, PRIVATE_UPLOAD_DIR),

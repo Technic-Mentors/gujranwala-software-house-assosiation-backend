@@ -3,18 +3,14 @@ import slugify from 'slugify';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
 import Company from '../models/Company.js';
 import Product from '../models/Product.js';
 import { authenticate, optionalAuth } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
+import { PUBLIC_UPLOAD_DIR, ensureDir } from '../config/paths.js';
 
 const router = express.Router();
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const logoDir = path.resolve(__dirname, '../../public_uploads/logos');
-if (!fs.existsSync(logoDir)) {
-  fs.mkdirSync(logoDir, { recursive: true });
-}
+const logoDir = ensureDir(path.join(PUBLIC_UPLOAD_DIR, 'logos'));
 
 const logoStorage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, logoDir),
