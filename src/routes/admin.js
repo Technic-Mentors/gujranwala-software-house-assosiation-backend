@@ -403,4 +403,39 @@ router.patch('/users/:id/role', requireRoles('super_admin'), async (req, res) =>
   }
 });
 
+router.get('/deletion-requests', requireRoles('super_admin', 'moderator', 'governance_committee'), async (req, res) => {
+  try {
+    const users = await User.find({ deletionRequestedAt: { $ne: null } })
+      .select('name email role companyId deletionRequestedAt createdAt')
+      .sort({ deletionRequestedAt: -1 })
+      .lean();
+    res.json({ requests: users });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/deletion-requests/:id', requireRoles('super_admin', 'moderator', 'governance_committee'), async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+
+    if (user.companyId) {
+      await Company.findByIdAndUpdate(user.companyId, { $unset: { ownerUserId: '' } });
+    }
+    await User.findByIdAndDelete(user._id);
+
+    await recordAudit({
+      actor: req.user,
+      action: 'USER_DELETED',
+      targetType: 'User',
+      targetId: user._id,
+      reason: `Account deletion request approved for ${user.email}`
+    });
+    res.json({ message: `Deleted account ${user.email}.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;
