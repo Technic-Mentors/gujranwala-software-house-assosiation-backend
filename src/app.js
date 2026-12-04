@@ -4,6 +4,8 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import mongoose from 'mongoose';
+import { connectDB } from './config/db.js';
 import Company from './models/Company.js';
 import { Category } from './models/Taxonomy.js';
 import { PUBLIC_UPLOAD_DIR } from './config/paths.js';
@@ -22,6 +24,16 @@ const app = express();
 
 // Behind Vercel / any reverse proxy, so req.protocol, req.ip and rate limits work.
 app.set('trust proxy', 1);
+
+app.use(async (_req, res, next) => {
+  if (mongoose.connection.readyState === 1) return next();
+  try {
+    await connectDB();
+    return next();
+  } catch (err) {
+    return res.status(500).json({ error: `Database connection failed: ${err.message}` });
+  }
+});
 
 function allowedOrigins() {
   const origins = (process.env.CLIENT_URL || '')
