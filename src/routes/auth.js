@@ -537,4 +537,62 @@ router.post('/request-deletion', authenticate, async (req, res) => {
   }
 });
 
+// Google Sign-In (primarily for buyers)
+router.post('/google', async (req, res) => {
+  try {
+    const { credential } = req.body;
+    if (!credential) {
+      return res.status(400).json({ error: 'Google credential is required.' });
+    }
+
+    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Invalid Google sign-in token.' });
+    }
+    const payload = await verifyRes.json();
+
+    if (process.env.GOOGLE_CLIENT_ID && payload.aud !== process.env.GOOGLE_CLIENT_ID) {
+      return res.status(401).json({ error: 'Google token audience mismatch.' });
+    }
+    if (!payload.email || payload.email_verified !== 'true') {
+      return res.status(401).json({ error: 'Google account email is not verified.' });
+    }
+
+    const email = payload.email.toLowerCase();
+    let user = await User.findOne({ email });
+
+    if (!user) {
+      const passwordHash = await User.hashPassword(crypto.randomBytes(24).toString('hex'));
+      user = await User.create({
+        name: payload.name || email.split('@')[0],
+        email,
+        passwordHash,
+        role: 'buyer',
+        emailVerified: true,
+        consentGiven: true,
+        consentAt: new Date()
+      });
+    } else if (!user.emailVerified) {
+      user.emailVerified = true;
+      await user.save();
+    }
+
+    const token = signToken(user);
+    res.json({
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        companyId: user.companyId || null,
+        emailVerified: user.emailVerified,
+        shortlist: user.shortlist || []
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;
