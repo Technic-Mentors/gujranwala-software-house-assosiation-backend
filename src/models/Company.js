@@ -91,6 +91,22 @@ const companySchema = new mongoose.Schema(
     consentGiven: { type: Boolean, default: false },
     consentAt: { type: Date, default: null },
 
+    // Provider Profile Extensions
+    minProjectSize: { type: String, default: '' },
+    hourlyRate: { type: String, default: '' },
+    utmTracking: { type: String, default: '' },
+    diversityRecognition: { type: String, default: '' },
+    portfolio: [{ type: mongoose.Schema.Types.Mixed }],
+    teamMembers: [{
+      firstName: { type: String, default: '' },
+      lastName: { type: String, default: '' },
+      role: { type: String, default: '' },
+      favoriteProject: { type: String, default: '' },
+      photoUrl: { type: String, default: '' },
+      bio: { type: String, default: '' },
+      featured: { type: Boolean, default: false }
+    }],
+
     // Extension hooks (unused in neutral ordering)
     isFeatured: { type: Boolean, default: false },
     averageRating: { type: Number, default: null },
