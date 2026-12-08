@@ -96,6 +96,18 @@ const companySchema = new mongoose.Schema(
     utmTracking: { type: String, default: '' },
     diversityRecognition: { type: String, default: '' },
     portfolio: [{ type: mongoose.Schema.Types.Mixed }],
+    awards: [{
+      title: { type: String, default: '' },
+      issuer: { type: String, default: '' },
+      year: { type: String, default: '' }
+    }],
+    reviews: [{
+      author: { type: String, default: '' },
+      role: { type: String, default: '' },
+      rating: { type: Number, default: 5 },
+      comment: { type: String, default: '' },
+      date: { type: String, default: '' }
+    }],
     teamMembers: [{
       firstName: { type: String, default: '' },
       lastName: { type: String, default: '' },
