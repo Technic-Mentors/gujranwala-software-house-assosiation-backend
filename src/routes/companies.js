@@ -242,7 +242,9 @@ router.put('/me/profile', authenticate, async (req, res) => {
     const allowedFields = [
       'name', 'logoUrl', 'tagline', 'description', 'foundingYear', 'teamSizeBand',
       'city', 'locations', 'website', 'email', 'phone', 'whatsapp', 'languages',
-      'socialLinks', 'services', 'industries', 'clientTypes', 'technologies'
+      'socialLinks', 'services', 'industries', 'clientTypes', 'technologies',
+      'minProjectSize', 'hourlyRate', 'utmTracking', 'diversityRecognition',
+      'portfolio', 'teamMembers'
     ];
 
     const updates = {};
