@@ -157,7 +157,9 @@ router.get('/', optionalAuth, async (req, res) => {
       total,
       page: pageNum,
       totalPages: Math.ceil(total / limitNum),
-      orderingNotice: 'Equal listings. No paid placement — results are ordered alphabetically or by fair rotation.'
+      orderingNotice: sort === 'random'
+        ? 'GSHA shows every verified member in a random order that changes on each visit, so each company gets equal visibility. No company can pay for a better position, and we do not rank members.'
+        : 'Listed A to Z. No company can pay for a higher position — we do not rank members.'
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
