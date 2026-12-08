@@ -34,7 +34,6 @@ const companySchema = new mongoose.Schema(
       enum: ['1-10', '11-50', '51-200', '201-500', '500+'],
       default: '1-10'
     },
-    city: { type: String, default: 'Gujranwala', trim: true },
     locations: [locationItemSchema],
     website: { type: String, trim: true, default: '' },
     email: { type: String, trim: true, lowercase: true, default: '' },

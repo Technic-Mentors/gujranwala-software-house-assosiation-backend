@@ -157,7 +157,7 @@ router.get('/', optionalAuth, async (req, res) => {
       total,
       page: pageNum,
       totalPages: Math.ceil(total / limitNum),
-      orderingNotice: 'Neutral Ordering: Listings are ordered alphabetically or by neutral rotation. No paid placement, ratings, or rankings apply.'
+      orderingNotice: 'Equal listings. No paid placement — results are ordered alphabetically or by fair rotation.'
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
