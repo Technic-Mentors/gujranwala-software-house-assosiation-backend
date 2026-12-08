@@ -44,9 +44,6 @@ router.post('/', inquiryLimiter, optionalAuth, async (req, res) => {
     if (!companyId || !buyerName || !buyerEmail || !buyerPhone || !buyerCountry || !subject || !message) {
       return res.status(400).json({ error: 'All inquiry fields are required.' });
     }
-    if (!consentGiven) {
-      return res.status(400).json({ error: 'Consent is required to send an inquiry.' });
-    }
     if (!challengeToken || captchaAnswer === undefined) {
       return res.status(400).json({ error: 'Please complete the human verification challenge.' });
     }

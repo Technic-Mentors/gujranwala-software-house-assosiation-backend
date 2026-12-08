@@ -41,9 +41,6 @@ router.post('/register-company', async (req, res) => {
     if (!email || !companyName) {
       return res.status(400).json({ error: 'Company name and business email are required.' });
     }
-    if (!consentGiven) {
-      return res.status(400).json({ error: 'You must consent to the GSHA Terms and Privacy Policy.' });
-    }
 
     const existing = await User.findOne({ email: email.toLowerCase() });
     if (existing) {
@@ -123,9 +120,6 @@ router.post('/register-buyer', async (req, res) => {
     const { name, email, password, consentGiven } = req.body;
     if (!name || !email) {
       return res.status(400).json({ error: 'Name and email are required.' });
-    }
-    if (!consentGiven) {
-      return res.status(400).json({ error: 'Privacy consent is required.' });
     }
     const existing = await User.findOne({ email: email.toLowerCase() });
     if (existing) return res.status(409).json({ error: 'Email already registered.' });

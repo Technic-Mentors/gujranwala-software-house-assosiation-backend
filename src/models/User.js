@@ -38,8 +38,6 @@ const userSchema = new mongoose.Schema(
       emailOnModeration: { type: Boolean, default: true },
       weeklyDigest: { type: Boolean, default: false }
     },
-    consentGiven: { type: Boolean, default: false },
-    consentAt: { type: Date, default: null },
     deletionRequestedAt: { type: Date, default: null }
   },
   { timestamps: true }
