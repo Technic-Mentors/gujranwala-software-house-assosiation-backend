@@ -28,7 +28,7 @@ export function isSmtpConfigured() {
  * Falls back to structured console logging in development when SMTP is not configured.
  */
 export async function sendEmail({ to, subject, html, text }) {
-  const from = process.env.SMTP_FROM || 'GSHA Directory <noreply@gsha.pk>';
+  const from = process.env.SMTP_FROM || 'GSHA Directory <no-reply@gsha.pk>';
   const mail = getTransporter();
   if (!mail) {
     console.log(`\n[EMAIL-DEV] To: ${to} | Subject: ${subject}\n${text || html}\n`);
