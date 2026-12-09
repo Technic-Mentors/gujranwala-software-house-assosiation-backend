@@ -438,4 +438,27 @@ router.delete('/deletion-requests/:id', requireRoles('super_admin', 'moderator',
   }
 });
 
+router.delete('/companies/:id', requireRoles('super_admin', 'moderator', 'governance_committee'), async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id);
+    if (!company) return res.status(404).json({ error: 'Company not found.' });
+
+    if (company.ownerUserId) {
+      await User.findByIdAndUpdate(company.ownerUserId, { $unset: { companyId: '' } });
+    }
+    await Company.findByIdAndDelete(company._id);
+
+    await recordAudit({
+      actor: req.user,
+      action: 'COMPANY_DELETED',
+      targetType: 'Company',
+      targetId: company._id,
+      reason: `Removed company ${company.name}`
+    });
+    res.json({ message: `Removed company ${company.name}.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;
