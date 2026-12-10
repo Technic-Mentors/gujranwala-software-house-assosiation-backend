@@ -408,6 +408,34 @@ router.patch('/users/:id/role', requireRoles('super_admin'), async (req, res) =>
   }
 });
 
+// Remove a user account from the console (super admin only).
+router.delete('/users/:id', requireRoles('super_admin'), async (req, res) => {
+  try {
+    if (String(req.params.id) === String(req.user._id)) {
+      return res.status(400).json({ error: 'You cannot remove your own account.' });
+    }
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+
+    if (user.role === 'super_admin') {
+      const otherAdmins = await User.countDocuments({ role: 'super_admin', _id: { $ne: user._id } });
+      if (otherAdmins === 0) return res.status(400).json({ error: 'At least one super admin must remain.' });
+    }
+
+    await User.findByIdAndDelete(user._id);
+    await recordAudit({
+      actor: req.user,
+      action: 'USER_REMOVED',
+      targetType: 'User',
+      targetId: user._id,
+      reason: `Removed ${user.email} (${user.role})`
+    });
+    res.json({ message: `${user.name || user.email} removed.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/deletion-requests', requireRoles('super_admin', 'moderator', 'governance_committee'), async (req, res) => {
   try {
     const users = await User.find({ deletionRequestedAt: { $ne: null } })
@@ -448,7 +476,17 @@ router.delete('/companies/:id', requireRoles('super_admin', 'moderator', 'govern
     const company = await Company.findById(req.params.id);
     if (!company) return res.status(404).json({ error: 'Company not found.' });
 
-    if (company.ownerUserId) {
+    // Removing a listing also removes the login credentials tied to it.
+    const linkedUsers = await User.find({
+      $or: [{ companyId: company._id }, { _id: company.ownerUserId }]
+    }).select('_id email');
+
+    const removable = linkedUsers.filter((u) => String(u._id) !== String(req.user._id));
+    if (removable.length) {
+      await User.deleteMany({ _id: { $in: removable.map((u) => u._id) } });
+    }
+
+    if (company.ownerUserId && String(company.ownerUserId) === String(req.user._id)) {
       await User.findByIdAndUpdate(company.ownerUserId, { $unset: { companyId: '' } });
     }
     await Company.findByIdAndDelete(company._id);
@@ -458,9 +496,9 @@ router.delete('/companies/:id', requireRoles('super_admin', 'moderator', 'govern
       action: 'COMPANY_DELETED',
       targetType: 'Company',
       targetId: company._id,
-      reason: `Removed company ${company.name}`
+      reason: `Removed company ${company.name} and ${removable.length} linked account(s)`
     });
-    res.json({ message: `Removed company ${company.name}.` });
+    res.json({ message: `Removed company ${company.name} and ${removable.length} linked account(s).` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
