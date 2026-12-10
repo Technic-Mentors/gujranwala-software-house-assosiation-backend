@@ -236,7 +236,6 @@ router.post('/resend-otp', async (req, res) => {
     if (!email) return res.status(400).json({ error: 'Email is required.' });
     const user = await User.findOne({ email: String(email).toLowerCase().trim() });
     if (!user) return res.status(404).json({ error: 'Account not found.' });
-    if (user.emailVerified) return res.json({ message: 'Email is already verified.' });
 
     const otp = generateOtp();
     user.emailOtp = otp;
