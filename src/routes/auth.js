@@ -431,6 +431,106 @@ router.post('/reset-password', async (req, res) => {
   }
 });
 
+// Change password from the signed-in profile (requires the current password).
+router.put('/change-password', authenticate, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current and new password are required.' });
+    }
+    if (String(newPassword).length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    }
+    if (String(newPassword) === String(currentPassword)) {
+      return res.status(400).json({ error: 'New password must be different from the current password.' });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user || !(await user.comparePassword(currentPassword))) {
+      return res.status(401).json({ error: 'Current password is incorrect.' });
+    }
+
+    user.passwordHash = await User.hashPassword(newPassword);
+    await user.save();
+    res.json({ message: 'Password updated successfully.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Update the signed-in user's profile details from the profile page.
+router.put('/profile', authenticate, async (req, res) => {
+  try {
+    const updates = {};
+
+    if (req.body.name !== undefined) {
+      const name = String(req.body.name || '').trim();
+      if (name.length < 2 || name.length > 80) {
+        return res.status(400).json({ error: 'Name must be between 2 and 80 characters.' });
+      }
+      updates.name = name;
+    }
+    if (req.body.tagline !== undefined) {
+      const tagline = String(req.body.tagline || '').trim();
+      if (tagline.length > 120) return res.status(400).json({ error: 'Tagline must be 120 characters or fewer.' });
+      updates.tagline = tagline;
+    }
+    if (req.body.bio !== undefined) {
+      const bio = String(req.body.bio || '').trim();
+      if (bio.length > 600) return res.status(400).json({ error: 'About Me must be 600 characters or fewer.' });
+      updates.bio = bio;
+    }
+    if (req.body.skills !== undefined) {
+      if (!Array.isArray(req.body.skills) || req.body.skills.length > 12) {
+        return res.status(400).json({ error: 'Add up to 12 skills.' });
+      }
+      const skills = req.body.skills.map((s) => String(s || '').trim()).filter(Boolean);
+      if (skills.some((s) => s.length > 40)) return res.status(400).json({ error: 'Each skill must be 40 characters or fewer.' });
+      updates.skills = skills;
+    }
+
+    if (!Object.keys(updates).length) return res.status(400).json({ error: 'Nothing to update.' });
+
+    const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true });
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+    res.json({
+      message: 'Profile updated.',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        companyId: user.companyId,
+        tagline: user.tagline,
+        bio: user.bio,
+        skills: user.skills
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Resolve the signed-in user's shortlist and drop saves for companies that no longer exist.
+router.get('/shortlist-companies', authenticate, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    const ids = (user.shortlist || []).map(String);
+    const companies = await Company.find({ _id: { $in: ids } })
+      .select('name slug logoUrl tagline description city locations teamSizeBand verificationLevel services products listingStatus whatsapp membershipStatus')
+      .lean();
+    const byId = new Map(companies.map((c) => [String(c._id), c]));
+    const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+    if (ordered.length !== ids.length) {
+      user.shortlist = user.shortlist.filter((id) => byId.has(String(id)));
+      await user.save();
+    }
+    res.json({ companies: ordered, shortlist: user.shortlist });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // MFA Setup (PL-ACC-05)
 router.post('/mfa/setup', authenticate, async (req, res) => {
   try {
@@ -460,7 +560,11 @@ router.post('/mfa/enable', authenticate, async (req, res) => {
 });
 
 router.get('/me', authenticate, async (req, res) => {
-  const company = req.user.companyId ? await Company.findById(req.user.companyId) : null;
+  // Team photos are inline data URLs and can be megabytes; nothing that reads
+  // this endpoint needs them, so keep the auth bootstrap response small.
+  const company = req.user.companyId
+    ? await Company.findById(req.user.companyId).select('-teamMembers.photoUrl')
+    : null;
   res.json({ user: req.user, company });
 });
 

@@ -19,44 +19,71 @@ export function escapeHtml(value = '') {
 }
 
 function siteUrl() {
-  const raw = process.env.EMAIL_SITE_URL || BRAND.siteUrl || process.env.CLIENT_URL || '';
-  return String(raw).split(',')[0].trim().replace(/\/+$/, '') || 'https://gsha-directory.vercel.app';
+  // Emails are read outside the dev machine, so never link to localhost.
+  const candidates = [
+    process.env.EMAIL_SITE_URL,
+    BRAND.siteUrl,
+    ...String(process.env.CLIENT_URL || '').split(',')
+  ]
+    .map((value) => String(value || '').trim())
+    .filter(Boolean);
+
+  const isLocal = (url) => /localhost|127\.0\.0\.1|0\.0\.0\.0/i.test(url);
+  const chosen = candidates.find((url) => !isLocal(url)) || candidates[0] || 'https://gsha-directory.vercel.app';
+  return chosen.replace(/\/+$/, '');
 }
 
 function logoUrl() {
   const rawLogo = process.env.EMAIL_LOGO_URL || BRAND.logoUrl || '';
   if (rawLogo) return String(rawLogo);
-  const site = siteUrl();
-  // Always use an absolute URL for the email logo so it renders in email clients.
-  return `${site.replace(/\/+$/, '')}/gsha-logo.png`;
+  // Attached inline by sendEmail(), so the logo renders even when the site
+  // URL is not publicly reachable or the mail client blocks remote images.
+  return 'cid:gsha-logo';
 }
+
+/** Inline SVG icon paths (24x24, email-safe). */
+const ICON_PATHS = {
+  linkedin: 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z',
+  facebook: 'M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z',
+  instagram: 'M7.8 2h8.4A5.8 5.8 0 0 1 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8A5.8 5.8 0 0 1 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2zm0 2A3.8 3.8 0 0 0 4 7.8v8.4A3.8 3.8 0 0 0 7.8 20h8.4a3.8 3.8 0 0 0 3.8-3.8V7.8A3.8 3.8 0 0 0 16.2 4H7.8zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm5.5-3.5a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z',
+  github: 'M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.296c0-6.627-5.373-12-12-12',
+  whatsapp: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z',
+  website: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.08 16zm2.95-8H5.08a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z'
+};
+
+function iconSvg(name, color = COLORS.ink, size = 14) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="display:inline-block;vertical-align:-2px;"><path fill="${color}" d="${ICON_PATHS[name] || ICON_PATHS.website}" /></svg>`;
+}
+
+/** Association social profiles shown in every email footer. */
+const GSHA_SOCIALS = [
+  ['linkedin', 'LinkedIn', 'https://www.linkedin.com/company/gsha.official'],
+  ['facebook', 'Facebook', 'https://www.facebook.com/gsha.pak'],
+  ['instagram', 'Instagram', 'https://www.instagram.com/gsha.official/']
+];
 
 /** Build a clickable social icon link for email. */
-function socialIcon(url, label, svg) {
+function socialIcon(url, label, iconName) {
   if (!url) return '';
-  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;margin-right:14px;color:${COLORS.ink};text-decoration:none;font-size:13px;font-weight:600;">${svg}<span>${escapeHtml(label)}</span></a>`;
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-right:14px;color:${COLORS.ink};text-decoration:none;font-size:13px;font-weight:600;">${iconSvg(iconName)}<span style="margin-left:5px;">${escapeHtml(label)}</span></a>`;
 }
 
-/** LinkedIn icon SVG (inline, email-safe). */
-const svgLinkedIn = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="display:block;"><path fill="${COLORS.ink}" d="M19 0h-14C9.471 0 8 1.479 8 3v18c0 1.521 1.471 3 3 3h14c1.529 0 3-1.479 3-3V3c0-1.521-1.471-3-3-3zm-9 14h-2v1h2zm0-3h-2V6h2v7zm-3-6.535V18h6v-8.361c0-3.314-1.892-3.792-3.429-3.792-2.196 0-2.547 1.293-2.547 2.531v2.452h-.051v-2.452h-.052V9h-.052v2.531c0 .821-.227 1.584-.838 1.584-.797 0-1.01-.742-1.01-1.584V9h-.052v2.418c0 .743-.034 1.491-1.01 1.491-.863 0-1.01-.742-1.01-1.491V9h-.051v2.531c0 .798-.227 1.584-.838 1.584-.797 0-1.01-.742-1.01-1.584V9h-.052V6h2.002z" /></svg>`;
-
-/** GitHub icon SVG (inline, email-safe). */
-const svgGithub = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="display:block;"><path fill="${COLORS.ink}" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.296c0-6.627-5.373-12-12-12" /></svg>`;
-
-/** WhatsApp icon SVG (inline, email-safe). */
-const svgWhatsapp = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="display:block;"><path fill="${COLORS.ink}" d="M12.032 2C5.473 2 2 5.474 2 12c0 5.082 3.168 9.42 7.624 10.935a1 1 0 0 1-.243.032c-.249 0-.49-.117-.67-.283l-3.37-3.14c-.34-.317-.53-.77-.5-1.21.034-.446.306-.872.76-1.13.456-.258 1.05-.44 1.64-.48 1.345-.094 2.537.598 3.382 1.395l.125.116c1.37 1.364 3.868 1.02 5.366-.477a12.4 12.4 0 0 0 1.784-2.33c.106-.215.23-.475.38-.748a.4.4 0 0 1 .292-.234c.134-.04.293-.003.426.105l2.237 1.865c.227.19.34.445.31.698-.024.207-.168.41-.384.54-.66.398-1.377.635-2.128.716a9.2 9.2 0 0 1-1.826.233c-.878 0-1.761-.15-2.61-.443A12 12 0 0 1 12 22c-5.526 0-10-4.474-10-10S6.474 2 12.032 2" /></svg>`;
-
-/** Website icon SVG (inline, email-safe). */
-const svgGlobe = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="display:block;"><path fill="${COLORS.ink}" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm0-14a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM9.374 7.749a4.97 4.97 0 0 1 4.626-.265c1.038.41 1.71 1.485 1.71 2.626 0 .894-.508 1.68-1.253 2.124-.234.137-.5.286-.796.428l-.006.002a3 3 0 0 1-.426-.447c-.18-.243-.39-.463-.624-.646-.384-.377-.81-.69-1.23-.89-.4-.193-.817-.345-1.233-.345-.415 0-.831.152-1.232.345-.42.2-.846.512-1.23.89-.234.182-.445.403-.625.646-.184.243-.368.477-.522.737-.418.751-.677 1.625-.677 2.535 0 1.141.671 2.217 1.71 2.627 1.548.513 3.177-.13 4.626-.265a7 7 0 0 1 .131-1.268c0-2.01-.863-3.842-2.186-5.183A6.98 6.98 0 0 1 9.374 7.749" /></svg>`;
+/** Footer row of GSHA social links (PNG icon + label so they render in every mail client). */
+function footerSocials() {
+  const items = GSHA_SOCIALS.map(([icon, label, url]) => (
+    `<a href="${url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:4px 14px 4px 0;color:${COLORS.softInk};text-decoration:none;font-size:11px;font-weight:600;"><img src="cid:social-${icon}" width="14" height="14" alt="${label}" style="vertical-align:-2px;border:0;margin-right:5px;" /><span>${label}</span></a>`
+  )).join('');
+  return `<div style="margin:0 0 10px;line-height:1.8;">${items}</div>`;
+}
 
 /** Build social links block with icons for welcome email. */
 function buildSocialHtml(socialLinks) {
   if (!socialLinks || typeof socialLinks !== 'object') return '';
   const items = [];
-  if (socialLinks.linkedin) items.push(socialIcon(socialLinks.linkedin, 'LinkedIn', svgLinkedIn));
-  if (socialLinks.github) items.push(socialIcon(socialLinks.github, 'GitHub', svgGithub));
-  if (socialLinks.whatsapp) items.push(socialIcon(socialLinks.whatsapp, 'WhatsApp', svgWhatsapp));
-  if (socialLinks.website) items.push(socialIcon(socialLinks.website, 'Website', svgGlobe));
+  if (socialLinks.linkedin) items.push(socialIcon(socialLinks.linkedin, 'LinkedIn', 'linkedin'));
+  if (socialLinks.github) items.push(socialIcon(socialLinks.github, 'GitHub', 'github'));
+  if (socialLinks.whatsapp) items.push(socialIcon(socialLinks.whatsapp, 'WhatsApp', 'whatsapp'));
+  if (socialLinks.website) items.push(socialIcon(socialLinks.website, 'Website', 'website'));
   if (!items.length) return '';
   return `<div style="margin:20px 0;padding:16px 18px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-radius:12px;color:${COLORS.ink};font-size:14px;line-height:1.7;">
     <p style="margin:0 0 10px;font-size:13px;line-height:1.7;"><strong>Connect with us:</strong></p>
@@ -91,6 +118,7 @@ export function brandEmail({ title = BRAND.shortName, preheader = '', contentHtm
               <a href="${home}" target="_blank" rel="noopener noreferrer">
                 <img src="${logo}" alt="${escapeHtml(BRAND.name)} (${escapeHtml(BRAND.shortName)})" width="250" style="display:block;max-width:250px;height:auto;border:0;" />
               </a>
+              <div style="margin-top:8px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${COLORS.ink};">${escapeHtml(BRAND.name)}</div>
             </td>
           </tr>
           <tr>
@@ -101,6 +129,7 @@ export function brandEmail({ title = BRAND.shortName, preheader = '', contentHtm
           <tr>
             <td style="padding:20px 34px 26px;background:${COLORS.ink};color:${COLORS.softInk};font-size:11px;line-height:1.6;">
               <p style="margin:0 0 6px;font-weight:700;color:#ffffff;letter-spacing:.4px;">${escapeHtml(BRAND.name)}</p>
+              ${footerSocials()}
               <p style="margin:0;">${footerNote ? `${escapeHtml(footerNote)} ` : ''}Sent by ${escapeHtml(BRAND.shortName)}. &copy; ${new Date().getFullYear()} ${escapeHtml(BRAND.name)}.</p>
             </td>
           </tr>
@@ -236,9 +265,9 @@ export function welcomeEmailHtml({ name = '', companyName = '', socialLinks = {}
     preheader: `Welcome to ${BRAND.shortName}`,
     contentHtml: [
       eyebrow('Welcome to our community'),
-      heading('Welcome to GSHA, ${name}'),
+      heading(`Welcome to GSHA, ${name}`),
       paragraph(`Hello ${escapeHtml(name || 'there')},`),
-      paragraph('Thank you for registering with ${BRAND.shortName}. We are excited to have you as part of our community of verified software houses in Gujranwala.'),
+      paragraph(`Thank you for registering with ${BRAND.shortName}. We are excited to have you as part of our community of verified software houses in Gujranwala.`),
       socialHtml,
       companyUrlHtml,
       paragraph('If you have any questions, please visit our help center or contact us through the directory\'s contact page.'),

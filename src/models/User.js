@@ -33,6 +33,10 @@ const userSchema = new mongoose.Schema(
     mfaEnabled: { type: Boolean, default: false },
     mfaSecret: { type: String, default: null },
     shortlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Company' }],
+    // Public profile fields for buyer / staff accounts (shown on /profile).
+    tagline: { type: String, trim: true, maxlength: 120, default: '' },
+    bio: { type: String, trim: true, maxlength: 600, default: '' },
+    skills: [{ type: String, trim: true, maxlength: 40 }],
     notificationPrefs: {
       emailOnInquiry: { type: Boolean, default: true },
       emailOnModeration: { type: Boolean, default: true },

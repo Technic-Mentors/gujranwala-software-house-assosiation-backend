@@ -1,5 +1,7 @@
 import nodemailer from 'nodemailer';
 import { BRAND } from './constants.js';
+import { GSHA_EMAIL_LOGO_BASE64 } from './emailLogo.js';
+import { SOCIAL_ICON_BASE64 } from './emailSocialIcons.js';
 
 let transporter = null;
 
@@ -50,6 +52,25 @@ export async function sendEmail({ to, subject, html, text, replyTo }) {
     console.log(`\n[EMAIL-DEV] From: ${fromAddress()} | To: ${to} | Subject: ${subject}\n${text || html}\n`);
     return { delivered: true, devMode: true };
   }
-  const info = await mail.sendMail({ from: fromAddress(), to, subject, html, text, replyTo });
+  const attachments = [];
+  if (html?.includes('cid:gsha-logo')) {
+    attachments.push({
+      filename: 'gsha-logo.png',
+      content: Buffer.from(GSHA_EMAIL_LOGO_BASE64, 'base64'),
+      contentType: 'image/png',
+      cid: 'gsha-logo'
+    });
+  }
+  for (const [cid, base64] of Object.entries(SOCIAL_ICON_BASE64)) {
+    if (html?.includes(`cid:${cid}`)) {
+      attachments.push({
+        filename: `${cid}.png`,
+        content: Buffer.from(base64, 'base64'),
+        contentType: 'image/png',
+        cid
+      });
+    }
+  }
+  const info = await mail.sendMail({ from: fromAddress(), to, subject, html, text, replyTo, attachments: attachments.length ? attachments : undefined });
   return { delivered: true, devMode: false, messageId: info.messageId };
 }

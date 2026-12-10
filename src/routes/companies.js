@@ -118,7 +118,8 @@ router.get('/', optionalAuth, async (req, res) => {
     const limitNum = Math.min(50, Math.max(1, Number(limit) || 12));
 
     let companies = await Company.find(filter)
-      .select('-pendingEdits -moderationNotes -rejectionReason')
+      // Team photos are inline data URLs and can be large; list views never show them.
+      .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl')
       .sort(sortObj)
       .lean();
 
@@ -170,12 +171,27 @@ router.get('/', optionalAuth, async (req, res) => {
 router.get('/:slug', async (req, res) => {
   try {
     const company = await Company.findOne({ slug: req.params.slug, listingStatus: 'approved' })
-      .select('-pendingEdits -moderationNotes -rejectionReason')
+      // Team photos are inline data URLs and can be large; they load separately
+      // from /:slug/team-photos so the profile renders immediately.
+      .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl')
       .lean();
     if (!company) return res.status(404).json({ error: 'Company not found or not yet published.' });
 
     const products = await Product.find({ companyId: company._id, status: 'active' }).lean();
     res.json({ company, products });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Team member photos for a public profile, fetched after the page has rendered.
+router.get('/:slug/team-photos', async (req, res) => {
+  try {
+    const company = await Company.findOne({ slug: req.params.slug, listingStatus: 'approved' })
+      .select('teamMembers.photoUrl')
+      .lean();
+    if (!company) return res.status(404).json({ error: 'Company not found or not yet published.' });
+    res.json({ photos: (company.teamMembers || []).map((m) => m.photoUrl || '') });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -250,6 +266,10 @@ router.put('/me/profile', authenticate, async (req, res) => {
     const updates = {};
     for (const key of allowedFields) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+
+    if (typeof updates.tagline === 'string' && updates.tagline.length > 120) {
+      return res.status(400).json({ error: 'Tagline must be 120 characters or fewer.' });
     }
 
     if (company.listingStatus === 'approved') {
