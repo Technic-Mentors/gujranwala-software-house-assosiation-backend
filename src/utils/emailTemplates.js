@@ -28,10 +28,7 @@ function logoUrl() {
   return `${siteUrl()}/gsha-logo.png`;
 }
 
-/**
- * Shared branded shell for every transactional email sent by GSHA.
- * Inline styles + table layout keep it consistent across Gmail, Outlook and mobile clients.
- */
+/** Shared branded shell for every transactional email sent by GSHA. */
 export function brandEmail({ title = BRAND.shortName, preheader = '', contentHtml = '', footerNote = '' }) {
   const logo = escapeHtml(logoUrl());
   const home = escapeHtml(siteUrl());
@@ -92,10 +89,10 @@ function paragraph(text) {
 /** Branded one-time-code email used for verification, sign-in and password reset. */
 export function otpEmailHtml({ name = '', otp = '', purpose = 'GSHA account', title = 'Verify your email address' }) {
   const contentHtml = [
-    eyebrow(`One-time code · ${purpose}`),
+    eyebrow(`One-time code ${purpose}`),
     heading(title),
     paragraph(`Hello ${escapeHtml(name || 'there')},`),
-    paragraph(`Use the 6-digit code below to continue with your ${escapeHtml(purpose)}.`),
+    paragraph(`Use the 6-digit code below to continue with your ${purpose}.`),
     `<div style="margin:22px 0;padding:20px 16px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-radius:12px;text-align:center;">
       <div style="font-family:'JetBrains Mono','Courier New',monospace;font-size:32px;font-weight:800;letter-spacing:10px;color:${COLORS.ink};">${escapeHtml(otp)}</div>
     </div>`,
@@ -105,7 +102,7 @@ export function otpEmailHtml({ name = '', otp = '', purpose = 'GSHA account', ti
 
   return brandEmail({
     title,
-    preheader: `${BRAND.shortName} one-time code — valid for ${OTP_EXPIRY_SECONDS} seconds`,
+    preheader: `${BRAND.shortName} one-time code valid for ${OTP_EXPIRY_SECONDS} seconds`,
     contentHtml,
     footerNote: 'This is an automated security message. Please do not reply.'
   });
@@ -115,7 +112,7 @@ const LISTING_DECISIONS = {
   approve: {
     eyebrow: 'Listing approved',
     title: 'Your listing is live',
-    message: 'Great news — your company listing has been reviewed and approved by the GSHA moderation team. It is now visible in the directory.'
+    message: 'Great news your company listing has been reviewed and approved by the GSHA moderation team. It is now visible in the directory.'
   },
   approve_edits: {
     eyebrow: 'Updates approved',
@@ -151,7 +148,7 @@ export function listingDecisionEmailHtml({ companyName = '', decision = '', reas
     paragraph(`Hello ${escapeHtml(companyName || 'team')},`),
     paragraph(config.message),
     note,
-    paragraph(`Thank you for being part of ${escapeHtml(BRAND.name)}. If you have questions, contact us through the directory's contact page.`)
+    paragraph(`Thank you for being part of ${BRAND.name}. If you have questions, contact us through the directory's contact page.`)
   ].join('');
 
   return brandEmail({
@@ -170,14 +167,9 @@ export function inquiryEmailHtml({ companyName = '', buyerName = '', buyerEmail 
   const contentHtml = [
     eyebrow('New buyer inquiry'),
     heading('You have a new inquiry'),
-    paragraph(`Hello ${escapeHtml(companyName || 'team')}, a buyer found your listing in the ${escapeHtml(BRAND.shortName)} Directory and sent you a message.`),
+    paragraph(`Hello ${escapeHtml(companyName || 'team')}, a buyer found your listing in the ${BRAND.name} Directory and sent you a message.`),
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;font-size:13px;line-height:1.6;">
-      ${detail('Subject', subject)}
-      ${detail('Buyer', buyerName)}
-      ${detail('Email', buyerEmail)}
-      ${detail('Phone', buyerPhone)}
-      ${detail('Country', buyerCountry)}
-      ${detail('Contact via', preferredContactMethod)}
+      ${detail('Subject', subject)} ${detail('Buyer', buyerName)} ${detail('Email', buyerEmail)} ${detail('Phone', buyerPhone)} ${detail('Country', buyerCountry)} ${detail('Contact via', preferredContactMethod)}
     </table>`,
     `<div style="margin:0 0 20px;padding:18px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-radius:12px;color:${COLORS.ink};font-size:14px;line-height:1.7;white-space:pre-wrap;">${escapeHtml(message)}</div>`,
     paragraph('Please reply to the buyer directly. You can also track this inquiry in your GSHA company dashboard.')
@@ -188,5 +180,37 @@ export function inquiryEmailHtml({ companyName = '', buyerName = '', buyerEmail 
     preheader: `New inquiry from ${buyerName}`,
     contentHtml,
     footerNote: 'You are receiving this because your approved listing accepts buyer inquiries.'
+  });
+}
+
+/** Branded welcome email for new users. */
+export function welcomeEmailHtml({ name = '', companyName = '', socialLinks = '', companyUrl = '' }) {
+  const socialHtml = socialLinks
+    ? `<div style="margin:20px 0;padding:16px 18px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-radius:12px;color:${COLORS.ink};font-size:14px;line-height:1.7;">
+      <p style="margin:0 0 8px;font-size:13px;line-height:1.7;"><strong>Connect with us:</strong></p>
+      ${socialHtml}
+    </div>`
+    : '';
+
+  const companyUrlHtml = companyUrl
+    ? `<p style="margin:12px 0;font-size:13px;line-height:1.7;">
+      <a href="${companyUrl}" target="_blank" rel="noopener noreferrer" style="color:${COLORS.ink};text-decoration:none;font-weight:700;">${BRAND.name} Company Profile</a>
+    </p>`
+    : '';
+
+  return brandEmail({
+    title: 'Welcome to Gujranwala Software House Association',
+    preheader: `Welcome message valid for ${OTP_EXPIRY_SECONDS} seconds`,
+    contentHtml: [
+      eyebrow('Welcome to our community'),
+      heading('Welcome to GSHA, ${name}'),
+      paragraph(`Hello ${escapeHtml(name || 'there')},`),
+      paragraph('Thank you for registering with ${BRAND.shortName}. We are excited to have you as part of our community of verified software houses in Gujranwala.'),
+      socialHtml,
+      companyUrlHtml,
+      paragraph('If you have any questions, please visit our help center or contact us through the directory\'s contact page.'),
+      paragraph('Best regards,'),
+      paragraph('Best regards,'), paragraph(BRAND.name)
+    ].join('')
   });
 }
