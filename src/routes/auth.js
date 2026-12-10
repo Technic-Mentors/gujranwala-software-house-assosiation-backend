@@ -193,35 +193,39 @@ router.post('/verify-otp', async (req, res) => {
       return res.status(400).json({ error: 'OTP has expired. Please request a new code.' });
     }
 
+    const wasUnverified = !user.emailVerified;
+
     user.emailVerified = true;
     user.emailOtp = null;
     user.emailOtpExpiresAt = null;
     user.emailVerificationToken = null;
     await user.save();
 
+    let company = null;
     if (user.companyId) {
-      const company = await Company.findById(user.companyId);
+      company = await Company.findById(user.companyId);
       if (company && company.verificationLevel === 'unverified') {
         company.verificationLevel = 'email_verified';
         await company.save();
       }
+    }
 
-      // Send welcome email with company social links after successful OTP verification
-      if (company) {
-        try {
-          await sendEmail({
-            to: user.email,
-            subject: `Welcome to ${BRAND.shortName}`,
-            html: welcomeEmailHtml({
-              name: user.name,
-              companyName: company.name,
-              socialLinks: company.socialLinks || {},
-              companyUrl: `${process.env.CLIENT_URL || 'https://gsha-directory.vercel.app'}/companies/${company.slug}`
-            })
-          });
-        } catch (emailErr) {
-          console.error('Welcome email failed:', emailErr.message);
-        }
+    // Welcome email goes out once, when the account is first verified after sign-up.
+    // OTP sign-in also lands here, so it must never re-send the welcome message.
+    if (wasUnverified) {
+      try {
+        await sendEmail({
+          to: user.email,
+          subject: `Welcome to ${BRAND.shortName}`,
+          html: welcomeEmailHtml({
+            name: user.name,
+            companyName: company?.name || '',
+            socialLinks: company?.socialLinks || {},
+            companyUrl: company ? `${process.env.CLIENT_URL || 'https://gsha-directory.vercel.app'}/companies/${company.slug}` : ''
+          })
+        });
+      } catch (emailErr) {
+        console.error('Welcome email failed:', emailErr.message);
       }
     }
 

@@ -265,7 +265,7 @@ export function welcomeEmailHtml({ name = '', companyName = '', socialLinks = {}
     preheader: `Welcome to ${BRAND.shortName}`,
     contentHtml: [
       eyebrow('Welcome to our community'),
-      heading(`Welcome to GSHA, ${name}`),
+      heading(`Welcome to GSHA, ${name || 'there'}`),
       paragraph(`Hello ${escapeHtml(name || 'there')},`),
       paragraph(`Thank you for registering with ${BRAND.shortName}. We are excited to have you as part of our community of verified software houses in Gujranwala.`),
       socialHtml,
