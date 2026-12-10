@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import VerificationRecord from '../models/VerificationRecord.js';
 import Report from '../models/Report.js';
 import Inquiry from '../models/Inquiry.js';
+import TeamMember from '../models/TeamMember.js';
 import AuditLog from '../models/AuditLog.js';
 import { authenticate, requireRoles, isSelfCompanyConflict } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
@@ -499,6 +500,67 @@ router.delete('/companies/:id', requireRoles('super_admin', 'moderator', 'govern
       reason: `Removed company ${company.name} and ${removable.length} linked account(s)`
     });
     res.json({ message: `Removed company ${company.name} and ${removable.length} linked account(s).` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GSHA team roster shown on the About Us page.
+router.get('/team', requireRoles('super_admin', 'content_editor', 'moderator'), async (_req, res) => {
+  try {
+    const members = await TeamMember.find({}).sort({ order: 1, createdAt: 1 });
+    res.json({ members });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+function validateTeamMember(body) {
+  const name = String(body.name || '').trim();
+  const role = String(body.role || '').trim();
+  const description = String(body.description || '').trim();
+  const photoUrl = String(body.photoUrl || '').trim();
+  if (!name) return { error: 'Name is required.' };
+  if (name.length > 80) return { error: 'Name must be 80 characters or fewer.' };
+  if (role.length > 120) return { error: 'Role must be 120 characters or fewer.' };
+  if (description.length > 300) return { error: 'Description must be 300 characters or fewer.' };
+  if (photoUrl && (!photoUrl.startsWith('data:image/') || photoUrl.length > 300000)) {
+    return { error: 'Photo must be a compressed image under 300 KB.' };
+  }
+  return { value: { name, role, description, photoUrl } };
+}
+
+router.post('/team', requireRoles('super_admin', 'content_editor'), async (req, res) => {
+  try {
+    const { error, value } = validateTeamMember(req.body);
+    if (error) return res.status(400).json({ error });
+    const member = await TeamMember.create(value);
+    await recordAudit({ actor: req.user, action: 'TEAM_MEMBER_ADDED', targetType: 'TeamMember', targetId: member._id, reason: `Added ${member.name}` });
+    res.status(201).json({ member });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/team/:id', requireRoles('super_admin', 'content_editor'), async (req, res) => {
+  try {
+    const { error, value } = validateTeamMember(req.body);
+    if (error) return res.status(400).json({ error });
+    const member = await TeamMember.findByIdAndUpdate(req.params.id, value, { new: true });
+    if (!member) return res.status(404).json({ error: 'Team member not found.' });
+    await recordAudit({ actor: req.user, action: 'TEAM_MEMBER_UPDATED', targetType: 'TeamMember', targetId: member._id, reason: `Updated ${member.name}` });
+    res.json({ member });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/team/:id', requireRoles('super_admin', 'content_editor'), async (req, res) => {
+  try {
+    const member = await TeamMember.findByIdAndDelete(req.params.id);
+    if (!member) return res.status(404).json({ error: 'Team member not found.' });
+    await recordAudit({ actor: req.user, action: 'TEAM_MEMBER_REMOVED', targetType: 'TeamMember', targetId: member._id, reason: `Removed ${member.name}` });
+    res.json({ message: `${member.name} removed.` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

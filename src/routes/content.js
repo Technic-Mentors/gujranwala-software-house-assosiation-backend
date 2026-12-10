@@ -1,5 +1,6 @@
 import express from 'express';
 import ContentPage from '../models/ContentPage.js';
+import TeamMember from '../models/TeamMember.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
 
@@ -9,6 +10,16 @@ router.get('/', async (_req, res) => {
   try {
     const pages = await ContentPage.find({}).select('slug title version updatedAt').sort({ slug: 1 });
     res.json({ pages });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Public GSHA team roster (rendered on the About Us page only when populated).
+router.get('/team', async (_req, res) => {
+  try {
+    const members = await TeamMember.find({}).sort({ order: 1, createdAt: 1 }).lean();
+    res.json({ members });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
