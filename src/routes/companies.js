@@ -272,33 +272,22 @@ router.put('/me/profile', authenticate, async (req, res) => {
       return res.status(400).json({ error: 'Tagline must be 120 characters or fewer.' });
     }
 
-    if (company.listingStatus === 'approved') {
-      // PL-ACC-03: Hold material edits in pending state until moderator approves
-      company.pendingEdits = updates;
-      company.hasPendingEdits = true;
-      await company.save();
-
-      await recordAudit({
-        actor: req.user,
-        action: 'COMPANY_EDIT_SUBMITTED',
-        targetType: 'Company',
-        targetId: company._id,
-        reason: 'Material profile edit submitted for moderator approval.'
-      });
-
-      return res.json({
-        company,
-        heldForReview: true,
-        message: 'Your changes have been submitted for moderator review while your current approved listing remains live.'
-      });
-    } else {
-      Object.assign(company, updates);
-      if (company.listingStatus === 'rejected' || company.listingStatus === 'more_info_requested') {
-        company.listingStatus = 'pending_review';
-      }
-      await company.save();
-      return res.json({ company, heldForReview: false, message: 'Profile updated.' });
+    // Profile edits go live immediately. The audit log keeps a record of the change.
+    Object.assign(company, updates);
+    if (company.listingStatus === 'rejected' || company.listingStatus === 'more_info_requested') {
+      company.listingStatus = 'pending_review';
     }
+    await company.save();
+
+    await recordAudit({
+      actor: req.user,
+      action: 'COMPANY_PROFILE_UPDATED',
+      targetType: 'Company',
+      targetId: company._id,
+      reason: 'Company updated its public profile.'
+    });
+
+    return res.json({ company, heldForReview: false, message: 'Profile updated.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
