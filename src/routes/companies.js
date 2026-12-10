@@ -12,22 +12,26 @@ import { PUBLIC_UPLOAD_DIR, ensureDir } from '../config/paths.js';
 const router = express.Router();
 const logoDir = ensureDir(path.join(PUBLIC_UPLOAD_DIR, 'logos'));
 
-const logoStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, logoDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase() || '.png';
-    cb(null, `logo-${req.user.companyId}-${Date.now()}${ext}`);
-  }
-});
-
+// Logos are kept in memory and stored in the database as a data URL so they
+// survive server restarts and serverless deployments (where disk is ephemeral).
 const uploadLogo = multer({
-  storage: logoStorage,
-  limits: { fileSize: 2 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const ok = ['.png', '.jpg', '.jpeg', '.webp', '.svg'].includes(path.extname(file.originalname).toLowerCase());
     cb(ok ? null : new Error('Only PNG, JPG, WEBP, or SVG images are allowed.'), ok);
   }
 });
+
+/** Detect the real image type from the uploaded bytes (never trust the filename). */
+function sniffImageMime(buffer) {
+  if (!buffer || buffer.length < 12) return '';
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'image/png';
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (/^\s*(<\?xml[^>]*>\s*)?<svg/i.test(buffer.toString('utf8', 0, 200))) return 'image/svg+xml';
+  return '';
+}
 
 /**
  * PL-SRC-01, PL-SRC-02, PL-SRC-03, PL-RNK-01
@@ -205,7 +209,15 @@ router.post('/me/logo', authenticate, uploadLogo.single('logo'), async (req, res
     const company = await Company.findById(req.user.companyId);
     if (!company) return res.status(404).json({ error: 'Company not found.' });
 
-    const logoUrl = `/api/uploads/logos/${req.file.filename}`;
+    const mime = sniffImageMime(req.file.buffer);
+    if (!mime) {
+      return res.status(400).json({ error: 'That file is not a valid PNG, JPG, WEBP or SVG image.' });
+    }
+    const logoUrl = `data:${mime};base64,${req.file.buffer.toString('base64')}`;
+    if (logoUrl.length > 1.4 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Logo is too large after encoding. Please use a smaller image.' });
+    }
+
     company.logoUrl = logoUrl;
     await company.save();
 
