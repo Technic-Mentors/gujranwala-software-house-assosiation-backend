@@ -10,6 +10,8 @@ import AuditLog from '../models/AuditLog.js';
 import { authenticate, requireRoles, isSelfCompanyConflict } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
 import { sendEmail } from '../utils/email.js';
+import { BRAND } from '../utils/constants.js';
+import { listingDecisionEmailHtml } from '../utils/emailTemplates.js';
 
 const router = express.Router();
 
@@ -92,10 +94,13 @@ router.post('/listings/:id/decide', requireRoles('super_admin', 'moderator', 'go
     });
 
     if (company.email) {
+      const subject = `${BRAND.shortName} listing update: ${company.name}`;
+      const text = `Hello ${company.name},\n\nYour listing moderation decision is: ${decision}.\n${reason ? `Note: ${reason}\n` : ''}\nThank you,\n${BRAND.name}`;
       await sendEmail({
         to: company.email,
-        subject: `GSHA Directory Listing Update: ${company.name}`,
-        text: `Moderation decision: ${decision}\n${reason ? `Note: ${reason}` : ''}`
+        subject,
+        text,
+        html: listingDecisionEmailHtml({ companyName: company.name, decision, reason })
       });
     }
 

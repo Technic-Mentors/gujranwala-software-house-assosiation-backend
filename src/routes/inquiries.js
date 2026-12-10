@@ -5,6 +5,8 @@ import Inquiry from '../models/Inquiry.js';
 import Company from '../models/Company.js';
 import { authenticate, optionalAuth } from '../middleware/auth.js';
 import { sendEmail } from '../utils/email.js';
+import { BRAND } from '../utils/constants.js';
+import { inquiryEmailHtml } from '../utils/emailTemplates.js';
 
 const router = express.Router();
 
@@ -79,8 +81,18 @@ router.post('/', inquiryLimiter, optionalAuth, async (req, res) => {
     if (company.email) {
       await sendEmail({
         to: company.email,
-        subject: `[GSHA Directory Inquiry] ${subject}`,
-        text: `New buyer inquiry from ${buyerName} (${buyerCountry})\nEmail: ${buyerEmail}\nPhone: ${buyerPhone}\nPreferred contact: ${preferredContactMethod}\n\nMessage:\n${message}`
+        subject: `[${BRAND.shortName} Inquiry] ${subject}`,
+        text: `New buyer inquiry from ${buyerName} (${buyerCountry})\nEmail: ${buyerEmail}\nPhone: ${buyerPhone}\nPreferred contact: ${preferredContactMethod}\n\nMessage:\n${message}`,
+        html: inquiryEmailHtml({
+          companyName: company.name,
+          buyerName,
+          buyerEmail,
+          buyerPhone,
+          buyerCountry,
+          preferredContactMethod,
+          subject,
+          message
+        })
       });
     }
 

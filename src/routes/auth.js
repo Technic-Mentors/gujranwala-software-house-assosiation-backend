@@ -7,6 +7,8 @@ import User from '../models/User.js';
 import Company from '../models/Company.js';
 import { authenticate, signToken } from '../middleware/auth.js';
 import { sendEmail, isSmtpConfigured } from '../utils/email.js';
+import { BRAND, OTP_EXPIRY_MS, OTP_EXPIRY_SECONDS } from '../utils/constants.js';
+import { otpEmailHtml } from '../utils/emailTemplates.js';
 import { recordAudit } from '../utils/audit.js';
 
 const router = express.Router();
@@ -15,23 +17,14 @@ function generateOtp() {
   return String(crypto.randomInt(100000, 1000000));
 }
 
-async function sendOtpEmail(user, otp, accountLabel = 'GSHA Directory') {
-  const subject = `Your ${accountLabel} Email Verification OTP: ${otp}`;
-  const text = `Hello ${user.name},\n\nYour 6-digit verification code for ${accountLabel} is: ${otp}\n\nThis code expires in 10 minutes.\n\nIf you did not create this account, please ignore this email.`;
-  const html = `
-    <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #fdfaf5; border: 1px solid #eadec9; border-radius: 16px;">
-      <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #4b2273; margin-bottom: 8px;">GSHA Directory</div>
-      <h2 style="margin: 0 0 12px; color: #170a24; font-size: 20px;">Verify your email address</h2>
-      <p style="color: #49386b; font-size: 14px; line-height: 1.6; margin: 0 0 20px;">
-        Hello ${user.name}, enter this 6-digit verification code to confirm your ${accountLabel} account:
-      </p>
-      <div style="background: #231036; color: #fdfaf5; font-family: monospace; font-size: 28px; font-weight: 700; letter-spacing: 8px; text-align: center; padding: 16px; border-radius: 12px; margin-bottom: 20px;">
-        ${otp}
-      </div>
-      <p style="color: #5f4b8b; font-size: 12px; margin: 0;">This code expires in 10 minutes.</p>
-    </div>
-  `;
-  return sendEmail({ to: user.email, subject, text, html });
+function otpExpiresAt() {
+  return new Date(Date.now() + OTP_EXPIRY_MS);
+}
+
+async function sendOtpEmail(user, otp, purpose = 'GSHA account', title = 'Verify your email address') {
+  const subject = `Your ${BRAND.shortName} verification code`;
+  const text = `Hello ${user.name},\n\nYour 6-digit ${BRAND.shortName} verification code is: ${otp}\n\nThis code expires in ${OTP_EXPIRY_SECONDS} seconds.\n\nIf you did not request this code, please ignore this email.`;
+  return sendEmail({ to: user.email, subject, text, html: otpEmailHtml({ name: user.name, otp, purpose, title }) });
 }
 
 // PL-ACC-01: Register a software house + company user
@@ -83,7 +76,7 @@ router.post('/register-company', async (req, res) => {
       emailVerified: false,
       emailVerificationToken: verificationToken,
       emailOtp: otp,
-      emailOtpExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      emailOtpExpiresAt: otpExpiresAt(),
       consentGiven: true,
       consentAt: new Date()
     });
@@ -91,7 +84,7 @@ router.post('/register-company', async (req, res) => {
     company.ownerUserId = user._id;
     await company.save();
 
-    await sendOtpEmail(user, otp, 'GSHA Company');
+    await sendOtpEmail(user, otp, `${BRAND.shortName} company account`);
 
     await recordAudit({
       actor: user,
@@ -107,6 +100,8 @@ router.post('/register-company', async (req, res) => {
       requiresOtpVerification: true,
       user: { id: user._id, name: user.name, email: user.email, role: user.role, companyId: company._id, emailVerified: false },
       company,
+      otpExpiresAt: user.emailOtpExpiresAt,
+      otpExpirySeconds: OTP_EXPIRY_SECONDS,
       devOtp: process.env.NODE_ENV !== 'production' && !isSmtpConfigured() ? otp : undefined
     });
   } catch (err) {
@@ -128,25 +123,27 @@ router.post('/register-buyer', async (req, res) => {
     const verificationToken = crypto.randomBytes(20).toString('hex');
     const otp = generateOtp();
     const user = await User.create({
-      name: name || companyName,
+      name,
       email: email.toLowerCase(),
       passwordHash,
       role: 'buyer',
       emailVerified: false,
       emailVerificationToken: verificationToken,
       emailOtp: otp,
-      emailOtpExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      emailOtpExpiresAt: otpExpiresAt(),
       consentGiven: true,
       consentAt: new Date()
     });
 
-    await sendOtpEmail(user, otp, 'GSHA Buyer');
+    await sendOtpEmail(user, otp, `${BRAND.shortName} buyer account`);
 
     const token = signToken(user);
     res.status(201).json({
       token,
       requiresOtpVerification: true,
       user: { id: user._id, name: user.name, email: user.email, role: user.role, emailVerified: false, shortlist: [] },
+      otpExpiresAt: user.emailOtpExpiresAt,
+      otpExpirySeconds: OTP_EXPIRY_SECONDS,
       devOtp: process.env.NODE_ENV !== 'production' && !isSmtpConfigured() ? otp : undefined
     });
   } catch (err) {
@@ -243,14 +240,16 @@ router.post('/resend-otp', async (req, res) => {
 
     const otp = generateOtp();
     user.emailOtp = otp;
-    user.emailOtpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    user.emailOtpExpiresAt = otpExpiresAt();
     await user.save();
 
-    const label = user.role === 'buyer' ? 'GSHA Buyer' : 'GSHA Company';
-    await sendOtpEmail(user, otp, label);
+    const purpose = user.role === 'buyer' ? `${BRAND.shortName} buyer account` : `${BRAND.shortName} company account`;
+    await sendOtpEmail(user, otp, purpose);
 
     res.json({
       message: 'A new 6-digit OTP has been sent to your email.',
+      otpExpiresAt: user.emailOtpExpiresAt,
+      otpExpirySeconds: OTP_EXPIRY_SECONDS,
       devOtp: process.env.NODE_ENV !== 'production' && !isSmtpConfigured() ? otp : undefined
     });
   } catch (err) {
@@ -269,19 +268,17 @@ router.post('/request-otp', async (req, res) => {
 
     const otp = generateOtp();
     user.emailOtp = otp;
-    user.emailOtpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    user.emailOtpExpiresAt = otpExpiresAt();
     await user.save();
 
-    await sendEmail({
-      to: user.email,
-      subject: 'Your GSHA Sign-In OTP Code',
-      text: `Your 6-digit GSHA sign-in OTP is: ${otp}. It expires in 10 minutes.`
-    });
+    await sendOtpEmail(user, otp, `${BRAND.shortName} sign-in`, 'Your sign-in code');
 
     res.json({
       message: '6-digit sign-in OTP sent to your email.',
       email: user.email,
-      devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined
+      otpExpiresAt: user.emailOtpExpiresAt,
+      otpExpirySeconds: OTP_EXPIRY_SECONDS,
+      devOtp: process.env.NODE_ENV !== 'production' && !isSmtpConfigured() ? otp : undefined
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -346,30 +343,16 @@ router.post('/forgot-password', async (req, res) => {
     if (user) {
       const otp = generateOtp();
       user.resetPasswordToken = otp;
-      user.resetPasswordExpires = new Date(Date.now() + 10 * 60 * 1000);
+      user.resetPasswordExpires = otpExpiresAt();
       await user.save();
 
-      await sendEmail({
-        to: user.email,
-        subject: 'Your GSHA Password Reset Code',
-        text: `Hello ${user.name},\n\nYour 6-digit GSHA password reset code is: ${otp}\n\nThis code expires in 10 minutes. If you did not request a password reset, you can ignore this email.`,
-        html: `
-    <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #fdfaf5; border: 1px solid #eadec9; border-radius: 16px;">
-      <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #4b2273; margin-bottom: 8px;">GSHA Directory</div>
-      <h2 style="margin: 0 0 12px; color: #170a24; font-size: 20px;">Reset your password</h2>
-      <p style="color: #49386b; font-size: 14px; line-height: 1.6; margin: 0 0 20px;">
-        Hello ${user.name}, enter this 6-digit code to confirm your email and choose a new password:
-      </p>
-      <div style="background: #231036; color: #fdfaf5; font-family: monospace; font-size: 28px; font-weight: 700; letter-spacing: 8px; text-align: center; padding: 16px; border-radius: 12px; margin-bottom: 20px;">
-        ${otp}
-      </div>
-      <p style="color: #5f4b8b; font-size: 12px; margin: 0;">This code expires in 10 minutes. If you did not request a password reset, you can ignore this email.</p>
-    </div>`
-      });
+      await sendOtpEmail(user, otp, `${BRAND.shortName} password reset`, 'Reset your password');
 
       return res.json({
         message: 'If an account exists with that email, a 6-digit password reset code has been sent.',
         email: user.email,
+        otpExpiresAt: user.resetPasswordExpires,
+        otpExpirySeconds: OTP_EXPIRY_SECONDS,
         devOtp: process.env.NODE_ENV !== 'production' && !isSmtpConfigured() ? otp : undefined
       });
     }
@@ -435,7 +418,7 @@ router.post('/reset-password', async (req, res) => {
 router.post('/mfa/setup', authenticate, async (req, res) => {
   try {
     const secret = authenticator.generateSecret();
-    const otpauth = authenticator.keyuri(req.user.email, 'GSHA Directory', secret);
+    const otpauth = authenticator.keyuri(req.user.email, BRAND.shortName, secret);
     const qrDataUrl = await QRCode.toDataURL(otpauth);
     await User.findByIdAndUpdate(req.user._id, { mfaSecret: secret });
     res.json({ secret, qrDataUrl });
