@@ -8,7 +8,7 @@ import Company from '../models/Company.js';
 import { authenticate, signToken } from '../middleware/auth.js';
 import { sendEmail, isSmtpConfigured } from '../utils/email.js';
 import { BRAND, OTP_EXPIRY_MS, OTP_EXPIRY_SECONDS } from '../utils/constants.js';
-import { otpEmailHtml } from '../utils/emailTemplates.js';
+import { otpEmailHtml, welcomeEmailHtml } from '../utils/emailTemplates.js';
 import { recordAudit } from '../utils/audit.js';
 
 const router = express.Router();
@@ -204,6 +204,24 @@ router.post('/verify-otp', async (req, res) => {
       if (company && company.verificationLevel === 'unverified') {
         company.verificationLevel = 'email_verified';
         await company.save();
+      }
+
+      // Send welcome email with company social links after successful OTP verification
+      if (company) {
+        try {
+          await sendEmail({
+            to: user.email,
+            subject: `Welcome to ${BRAND.shortName}`,
+            html: welcomeEmailHtml({
+              name: user.name,
+              companyName: company.name,
+              socialLinks: company.socialLinks || {},
+              companyUrl: `${process.env.CLIENT_URL || 'https://gsha-directory.vercel.app'}/companies/${company.slug}`
+            })
+          });
+        } catch (emailErr) {
+          console.error('Welcome email failed:', emailErr.message);
+        }
       }
     }
 
