@@ -1,0 +1,3 @@
+[DB] Connected to in-memory MongoDB: mongodb://127.0.0.1:50544/
+[SEED] Database was empty — seeded initial GSHA Phase 1 data.
+[SERVER] GSHA Directory API listening on http://localhost:5000

@@ -70,6 +70,7 @@ router.post('/register-company', async (req, res) => {
       name: name || companyName,
       email: email.toLowerCase(),
       passwordHash,
+      passwordSet: Boolean(password),
       role: 'company_user',
       companyId: company._id,
       affiliatedCompanyIds: [company._id],
@@ -126,6 +127,7 @@ router.post('/register-buyer', async (req, res) => {
       name,
       email: email.toLowerCase(),
       passwordHash,
+      passwordSet: Boolean(password),
       role: 'buyer',
       emailVerified: false,
       emailVerificationToken: verificationToken,
@@ -242,6 +244,7 @@ router.post('/verify-otp', async (req, res) => {
         affiliatedCompanyIds: user.affiliatedCompanyIds,
         emailVerified: true,
         mfaEnabled: user.mfaEnabled,
+        passwordSet: user.passwordSet,
         shortlist: user.shortlist,
         notificationPrefs: user.notificationPrefs
       }
@@ -345,6 +348,7 @@ router.post('/login', async (req, res) => {
         affiliatedCompanyIds: user.affiliatedCompanyIds,
         emailVerified: user.emailVerified,
         mfaEnabled: user.mfaEnabled,
+        passwordSet: user.passwordSet,
         shortlist: user.shortlist,
         notificationPrefs: user.notificationPrefs
       }
@@ -426,6 +430,7 @@ router.post('/reset-password', async (req, res) => {
     if (!user) return res.status(400).json({ error: 'Invalid or expired reset session. Please start again.' });
 
     user.passwordHash = await User.hashPassword(newPassword);
+    user.passwordSet = true;
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
     await user.save();
@@ -435,28 +440,38 @@ router.post('/reset-password', async (req, res) => {
   }
 });
 
-// Change password from the signed-in profile (requires the current password).
+// Set or change the signed-in user's password.
+// First time (passwordless account): only the new password is required.
+// Afterwards: the current password must be provided.
 router.put('/change-password', authenticate, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ error: 'Current and new password are required.' });
+    if (!newPassword) {
+      return res.status(400).json({ error: 'New password is required.' });
     }
     if (String(newPassword).length < 8) {
       return res.status(400).json({ error: 'New password must be at least 8 characters.' });
     }
-    if (String(newPassword) === String(currentPassword)) {
-      return res.status(400).json({ error: 'New password must be different from the current password.' });
-    }
 
     const user = await User.findById(req.user._id);
-    if (!user || !(await user.comparePassword(currentPassword))) {
-      return res.status(401).json({ error: 'Current password is incorrect.' });
+    if (!user) return res.status(404).json({ error: 'Account not found.' });
+
+    if (user.passwordSet) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Current password is required.' });
+      }
+      if (String(newPassword) === String(currentPassword)) {
+        return res.status(400).json({ error: 'New password must be different from the current password.' });
+      }
+      if (!(await user.comparePassword(currentPassword))) {
+        return res.status(401).json({ error: 'Current password is incorrect.' });
+      }
     }
 
     user.passwordHash = await User.hashPassword(newPassword);
+    user.passwordSet = true;
     await user.save();
-    res.json({ message: 'Password updated successfully.' });
+    res.json({ message: 'Password updated successfully.', passwordSet: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

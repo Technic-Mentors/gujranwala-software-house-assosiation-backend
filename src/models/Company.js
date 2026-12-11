@@ -44,7 +44,8 @@ const companySchema = new mongoose.Schema(
       linkedin: { type: String, default: '' },
       github: { type: String, default: '' },
       twitter: { type: String, default: '' },
-      facebook: { type: String, default: '' }
+      facebook: { type: String, default: '' },
+      instagram: { type: String, default: '' }
     },
     services: [serviceItemSchema],
     industries: [{ type: String, trim: true }],
@@ -115,7 +116,15 @@ const companySchema = new mongoose.Schema(
       favoriteProject: { type: String, default: '' },
       photoUrl: { type: String, default: '' },
       bio: { type: String, default: '' },
-      featured: { type: Boolean, default: false }
+      featured: { type: Boolean, default: false },
+      socialLinks: {
+        linkedin: { type: String, default: '' },
+        facebook: { type: String, default: '' },
+        twitter: { type: String, default: '' },
+        github: { type: String, default: '' },
+        instagram: { type: String, default: '' },
+        website: { type: String, default: '' }
+      }
     }],
 
     // Extension hooks (unused in neutral ordering)
