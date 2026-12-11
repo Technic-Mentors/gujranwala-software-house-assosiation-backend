@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import VerificationRecord from '../models/VerificationRecord.js';
 import Report from '../models/Report.js';
 import Inquiry from '../models/Inquiry.js';
+import Product from '../models/Product.js';
 import TeamMember from '../models/TeamMember.js';
 import AuditLog from '../models/AuditLog.js';
 import { authenticate, requireRoles, isSelfCompanyConflict } from '../middleware/auth.js';
@@ -561,6 +562,28 @@ router.delete('/team/:id', requireRoles('super_admin', 'content_editor'), async 
     if (!member) return res.status(404).json({ error: 'Team member not found.' });
     await recordAudit({ actor: req.user, action: 'TEAM_MEMBER_REMOVED', targetType: 'TeamMember', targetId: member._id, reason: `Removed ${member.name}` });
     res.json({ message: `${member.name} removed.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Full company record for the admin detail view.
+router.get('/companies/:id', requireRoles('super_admin', 'membership_officer', 'auditor', 'moderator', 'governance_committee'), async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id)
+      .select('-teamMembers.photoUrl -pendingEdits')
+      .lean();
+    if (!company) return res.status(404).json({ error: 'Company not found.' });
+
+    const [products, reports, inquiriesCount, verifications, owner] = await Promise.all([
+      Product.find({ companyId: company._id }).lean(),
+      Report.find({ companyId: company._id }).sort({ createdAt: -1 }).limit(10).lean(),
+      Inquiry.countDocuments({ companyId: company._id }),
+      VerificationRecord.find({ companyId: company._id }).select('documentType status originalName createdAt').sort({ createdAt: -1 }).lean(),
+      company.ownerUserId ? User.findById(company.ownerUserId).select('name email passwordSet').lean() : null
+    ]);
+
+    res.json({ company, products, reports, inquiriesCount, verifications, owner });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
