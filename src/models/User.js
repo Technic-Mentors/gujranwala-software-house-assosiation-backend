@@ -6,6 +6,9 @@ const userSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String },
+    // False for passwordless (OTP-only) accounts until they enable a password.
+    // Defaults to true so accounts created before this field count as having one.
+    passwordSet: { type: Boolean, default: true },
     role: {
       type: String,
       enum: [
