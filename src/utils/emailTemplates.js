@@ -178,8 +178,8 @@ export function otpEmailHtml({ name = '', otp = '', purpose = 'GSHA account', ti
 const LISTING_DECISIONS = {
   approve: {
     eyebrow: 'Listing approved',
-    title: 'Your listing is live',
-    message: 'Great news your company listing has been reviewed and approved by the GSHA moderation team. It is now visible in the directory.'
+    title: 'Your company listing got approved',
+    message: 'Great news: your company listing has been reviewed and approved by the GSHA moderation team. It is now live and visible in the directory.'
   },
   approve_edits: {
     eyebrow: 'Updates approved',
@@ -260,6 +260,12 @@ export function welcomeEmailHtml({ name = '', companyName = '', socialLinks = {}
     </p>`
     : '';
 
+  const pendingNote = companyName
+    ? `<div style="margin:0 0 20px;padding:16px 18px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-left:3px solid ${COLORS.rust};border-radius:0 10px 10px 0;color:${COLORS.ink};font-size:13px;line-height:1.7;">
+      <strong>Your company&apos;s listing is pending approval.</strong> We will notify you through a confirmation email as soon as it has been reviewed.
+    </div>`
+    : '';
+
   return brandEmail({
     title: 'Welcome to Gujranwala Software House Association',
     preheader: `Welcome to ${BRAND.shortName}`,
@@ -268,6 +274,7 @@ export function welcomeEmailHtml({ name = '', companyName = '', socialLinks = {}
       heading(`Welcome to GSHA, ${name || 'there'}`),
       paragraph(`Hello ${escapeHtml(name || 'there')},`),
       paragraph(`Thank you for registering with ${BRAND.shortName}. We are excited to have you as part of our community of verified software houses in Gujranwala.`),
+      pendingNote,
       socialHtml,
       companyUrlHtml,
       paragraph('If you have any questions, please visit our help center or contact us through the directory\'s contact page.'),
