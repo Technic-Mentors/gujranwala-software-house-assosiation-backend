@@ -188,14 +188,26 @@ router.get('/:slug', async (req, res) => {
   }
 });
 
-// Team member photos for a public profile, fetched after the page has rendered.
-router.get('/:slug/team-photos', async (req, res) => {
+// Team member details (with photos) for a public profile, fetched after the page renders.
+router.get('/:slug/team', async (req, res) => {
   try {
     const company = await Company.findOne({ slug: req.params.slug, listingStatus: 'approved' })
-      .select('teamMembers.photoUrl')
+      .select('name slug teamMembers')
       .lean();
     if (!company) return res.status(404).json({ error: 'Company not found or not yet published.' });
-    res.json({ photos: (company.teamMembers || []).map((m) => m.photoUrl || '') });
+    res.json({
+      company: { name: company.name, slug: company.slug },
+      members: (company.teamMembers || []).map((m) => ({
+        _id: m._id,
+        firstName: m.firstName,
+        lastName: m.lastName,
+        role: m.role,
+        bio: m.bio,
+        favoriteProject: m.favoriteProject,
+        photoUrl: m.photoUrl,
+        socialLinks: m.socialLinks || {}
+      }))
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
