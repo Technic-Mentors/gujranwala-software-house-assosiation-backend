@@ -116,6 +116,8 @@ const companySchema = new mongoose.Schema(
       favoriteProject: { type: String, default: '' },
       photoUrl: { type: String, default: '' },
       bio: { type: String, default: '' },
+      longBio: { type: String, default: '' },
+      tags: [{ type: String, trim: true }],
       featured: { type: Boolean, default: false },
       socialLinks: {
         linkedin: { type: String, default: '' },

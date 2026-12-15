@@ -25,8 +25,16 @@ router.use(authenticate, requireRoles(...ADMIN_ROLES));
 router.get('/moderation-queue', requireRoles('super_admin', 'moderator', 'governance_committee', 'auditor'), async (_req, res) => {
   try {
     const [pendingListings, pendingEdits, pendingVerifications, reports] = await Promise.all([
-      Company.find({ listingStatus: { $in: ['pending_review', 'more_info_requested'] } }).sort({ createdAt: -1 }).lean(),
-      Company.find({ hasPendingEdits: true }).sort({ updatedAt: -1 }).lean(),
+      Company.find({ listingStatus: { $in: ['pending_review', 'more_info_requested'] } })
+        .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl')
+        .populate('ownerUserId', 'name email')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Company.find({ hasPendingEdits: true })
+        .select('-teamMembers.photoUrl')
+        .populate('ownerUserId', 'name email')
+        .sort({ updatedAt: -1 })
+        .lean(),
       VerificationRecord.find({ status: { $in: ['pending', 'more_info_requested'] } })
         .populate('companyId', 'name slug city website email')
         .sort({ createdAt: -1 })

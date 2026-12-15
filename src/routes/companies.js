@@ -123,7 +123,7 @@ router.get('/', optionalAuth, async (req, res) => {
 
     let companies = await Company.find(filter)
       // Team photos are inline data URLs and can be large; list views never show them.
-      .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl')
+      .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl -email -phone')
       .sort(sortObj)
       .lean();
 
@@ -177,7 +177,7 @@ router.get('/:slug', async (req, res) => {
     const company = await Company.findOne({ slug: req.params.slug, listingStatus: 'approved' })
       // Team photos are inline data URLs and can be large; they load separately
       // from /:slug/team-photos so the profile renders immediately.
-      .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl')
+      .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl -email -phone')
       .lean();
     if (!company) return res.status(404).json({ error: 'Company not found or not yet published.' });
 
@@ -203,6 +203,8 @@ router.get('/:slug/team', async (req, res) => {
         lastName: m.lastName,
         role: m.role,
         bio: m.bio,
+        longBio: m.longBio,
+        tags: m.tags || [],
         favoriteProject: m.favoriteProject,
         photoUrl: m.photoUrl,
         socialLinks: m.socialLinks || {}
