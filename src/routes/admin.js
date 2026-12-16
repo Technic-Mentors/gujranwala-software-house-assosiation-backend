@@ -36,7 +36,7 @@ router.get('/moderation-queue', requireRoles('super_admin', 'moderator', 'govern
         .sort({ updatedAt: -1 })
         .lean(),
       VerificationRecord.find({ status: { $in: ['pending', 'more_info_requested'] } })
-        .populate('companyId', 'name slug city website email')
+        .populate('companyId', 'name slug city website email logoUrl')
         .sort({ createdAt: -1 })
         .lean(),
       Report.find({ status: { $in: ['open', 'under_review', 'appealed'] } })
@@ -171,7 +171,7 @@ router.post('/verifications/:id/decide', requireRoles('super_admin', 'moderator'
 router.get('/memberships', requireRoles('super_admin', 'membership_officer', 'auditor'), async (_req, res) => {
   try {
     const companies = await Company.find({})
-      .select('name slug city email listingStatus verificationLevel membershipStatus membershipFeeStatus membershipValidUntil')
+      .select('name slug city email logoUrl listingStatus verificationLevel membershipStatus membershipFeeStatus membershipValidUntil')
       .sort({ name: 1 })
       .lean();
     res.json({ companies });
