@@ -295,36 +295,37 @@ export function adminNewListingEmailHtml({
   submittedAt = new Date()
 }) {
   const adminUrl = `${siteUrl()}/admin`;
+  const displayName = String(companyName || 'Company').trim();
   const rows = [
-    ['Company', companyName],
-    ['Business email', companyEmail],
-    ['Contact', [contactName, contactEmail].filter(Boolean).join(' · ')],
+    ['Company', displayName],
+    ['Business Email', companyEmail],
+    ['Submitted By', [contactName, contactEmail].filter(Boolean).join(' · ')],
     ['Phone', phone],
     ['Website', website],
     ['City', city],
-    ['Submitted', new Date(submittedAt).toLocaleString()]
+    ['Date Submitted', new Date(submittedAt).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })]
   ].filter(([, value]) => value);
 
-  const detailsTable = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 22px;border:1px solid ${COLORS.sandBorder};border-radius:12px;overflow:hidden;">
+  const detailsTable = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 24px;border:1px solid ${COLORS.sandBorder};border-radius:12px;overflow:hidden;">
     ${rows.map(([label, value], index) => `
     <tr style="background:${index % 2 ? '#ffffff' : COLORS.sand};">
-      <td style="padding:10px 14px;font-size:12px;font-weight:700;color:${COLORS.ink};width:130px;">${escapeHtml(label)}</td>
-      <td style="padding:10px 14px;font-size:13px;color:${COLORS.muted};">${escapeHtml(value)}</td>
+      <td style="padding:11px 16px;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:${COLORS.ink};width:150px;vertical-align:top;">${escapeHtml(label)}</td>
+      <td style="padding:11px 16px;font-size:13px;line-height:1.5;color:${COLORS.muted};text-align:left;word-break:break-word;">${escapeHtml(value)}</td>
     </tr>`).join('')}
   </table>`;
 
   return brandEmail({
-    title: `New listing: ${companyName || 'Company'}`,
-    preheader: `${companyName || 'A company'} submitted a new listing for review.`,
+    title: `New Company Listing: ${displayName}`,
+    preheader: `${displayName} submitted a new company listing for review.`,
     contentHtml: [
-      eyebrow('New company listing'),
-      heading(`${companyName || 'A company'} submitted a listing`),
-      paragraph('A new software house registration is waiting in the moderation queue.'),
+      eyebrow('New Company Listing'),
+      heading('New Company Listing Submitted for Review'),
+      paragraph(`<strong>${escapeHtml(displayName)}</strong> has registered on the ${escapeHtml(BRAND.name)} directory. The listing is waiting in the moderation queue and needs an administrator to review it.`),
       detailsTable,
-      `<p style="margin:0 0 16px;"><a href="${escapeHtml(adminUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:${COLORS.rust};color:#ffffff;font-weight:700;text-decoration:none;border-radius:10px;font-size:14px;">Review in admin console</a></p>`,
-      paragraph(`If the button does not work, open this link: ${escapeHtml(adminUrl)}`)
+      `<p style="margin:0 0 18px;text-align:center;"><a href="${escapeHtml(adminUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 26px;background:${COLORS.rust};color:#ffffff;font-weight:700;text-decoration:none;border-radius:10px;font-size:14px;">Review in Admin Console</a></p>`,
+      paragraph(`<span style="font-size:12px;color:${COLORS.muted};">If the button does not work, copy and paste this link into your browser: ${escapeHtml(adminUrl)}</span>`)
     ].join(''),
-    footerNote: 'Internal notification.'
+    footerNote: 'This is an automated notification sent to GSHA administrators.'
   });
 }
 
