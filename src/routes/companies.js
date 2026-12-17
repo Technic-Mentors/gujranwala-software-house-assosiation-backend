@@ -5,6 +5,8 @@ import path from 'path';
 import fs from 'fs';
 import Company from '../models/Company.js';
 import Product from '../models/Product.js';
+import User from '../models/User.js';
+import VerificationRecord from '../models/VerificationRecord.js';
 import { authenticate, optionalAuth } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
 import { PUBLIC_UPLOAD_DIR, ensureDir } from '../config/paths.js';
@@ -192,11 +194,11 @@ router.get('/:slug', async (req, res) => {
 router.get('/:slug/team', async (req, res) => {
   try {
     const company = await Company.findOne({ slug: req.params.slug, listingStatus: 'approved' })
-      .select('name slug teamMembers')
+      .select('name slug logoUrl teamMembers')
       .lean();
     if (!company) return res.status(404).json({ error: 'Company not found or not yet published.' });
     res.json({
-      company: { name: company.name, slug: company.slug },
+      company: { name: company.name, slug: company.slug, logoUrl: company.logoUrl || '' },
       members: (company.teamMembers || []).map((m) => ({
         _id: m._id,
         firstName: m.firstName,
@@ -262,6 +264,82 @@ router.delete('/me/logo', authenticate, async (req, res) => {
   }
 });
 
+// Company Dashboard: in-app notifications mirroring the welcome / verification mails
+router.get('/me/notifications', authenticate, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('name email emailVerified companyId createdAt updatedAt').lean();
+    if (!user?.companyId) return res.status(403).json({ error: 'Company account required.' });
+
+    const [company, verifications] = await Promise.all([
+      Company.findById(user.companyId)
+        .select('name listingStatus rejectionReason moderationNotes updatedAt').lean(),
+      VerificationRecord.find({ companyId: user.companyId })
+        .select('documentType status createdAt updatedAt').sort({ createdAt: -1 }).limit(10).lean()
+    ]);
+
+    const notifications = [
+      {
+        id: `welcome-${user._id}`,
+        type: 'welcome',
+        title: 'Welcome to GSHA',
+        subtitle: `${company?.name || 'Your company'} account created`,
+        createdAt: user.createdAt
+      },
+      user.emailVerified
+        ? {
+          id: `email-verified-${user._id}`,
+          type: 'verification',
+          title: 'Email verified',
+          subtitle: 'Your email address is confirmed',
+          createdAt: user.updatedAt
+        }
+        : {
+          id: `email-pending-${user._id}`,
+          type: 'verification',
+          title: 'Verify your email',
+          subtitle: `A verification code was sent to ${user.email}`,
+          createdAt: user.createdAt
+        }
+    ];
+
+    if (company) {
+      const listingLabel = {
+        approved: 'Listing approved',
+        rejected: 'Listing rejected',
+        pending_review: 'Listing under review',
+        more_info_requested: 'More information requested',
+        suspended: 'Listing suspended',
+        draft: 'Listing saved as draft'
+      }[company.listingStatus];
+      if (listingLabel) {
+        notifications.push({
+          id: `listing-${company._id}-${company.listingStatus}`,
+          type: 'listing',
+          title: listingLabel,
+          subtitle: company.rejectionReason || company.moderationNotes || 'Open your dashboard for details',
+          createdAt: company.updatedAt
+        });
+      }
+    }
+
+    const docStatus = { approved: 'approved', rejected: 'rejected', pending: 'under review', more_info_requested: 'needs more information' };
+    for (const v of verifications) {
+      notifications.push({
+        id: `doc-${v._id}-${v.status}`,
+        type: 'verification',
+        title: `Verification document ${docStatus[v.status] || v.status}`,
+        subtitle: `${String(v.documentType || '').toUpperCase()} submitted to GSHA`,
+        createdAt: v.updatedAt || v.createdAt
+      });
+    }
+
+    notifications.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    res.json({ notifications });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Company Dashboard: Get own company profile (including pendingEdits & status)
 router.get('/me/profile', authenticate, async (req, res) => {
   try {
@@ -282,7 +360,7 @@ router.put('/me/profile', authenticate, async (req, res) => {
     if (!company) return res.status(404).json({ error: 'Company not found.' });
 
     const allowedFields = [
-      'name', 'logoUrl', 'tagline', 'description', 'foundingYear', 'teamSizeBand',
+      'name', 'ceoName', 'logoUrl', 'tagline', 'description', 'foundingYear', 'teamSizeBand',
       'city', 'locations', 'website', 'email', 'phone', 'whatsapp', 'languages',
       'socialLinks', 'services', 'industries', 'clientTypes', 'technologies',
       'minProjectSize', 'hourlyRate', 'utmTracking', 'diversityRecognition',

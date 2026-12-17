@@ -204,8 +204,7 @@ const LISTING_DECISIONS = {
 };
 
 /** Branded moderation outcome email for a company listing. */
-export function listingDecisionEmailHtml({ companyName = '', decision = '', reason = '' }) {
-  const config = LISTING_DECISIONS[decision] || LISTING_DECISIONS.more_info;
+export function listingDecisionEmailHtml({ companyName = '', decision = '', reason = '' }) {  const config = LISTING_DECISIONS[decision] || LISTING_DECISIONS.more_info;
   const note = String(reason || '').trim()
     ? `<div style="margin:4px 0 22px;padding:16px 18px;background:${COLORS.sand};border-left:3px solid ${COLORS.rust};border-radius:0 10px 10px 0;color:${COLORS.ink};font-size:13px;line-height:1.7;">${escapeHtml(reason)}</div>`
     : '';
@@ -281,5 +280,132 @@ export function welcomeEmailHtml({ name = '', companyName = '', socialLinks = {}
       paragraph('Best regards,'),
       paragraph(BRAND.name)
     ].join('')
+  });
+}
+
+/** Internal alert to the association inbox when a new company listing is submitted. */
+export function adminNewListingEmailHtml({
+  companyName = '',
+  companyEmail = '',
+  contactName = '',
+  contactEmail = '',
+  phone = '',
+  website = '',
+  city = '',
+  submittedAt = new Date()
+}) {
+  const adminUrl = `${siteUrl()}/admin`;
+  const rows = [
+    ['Company', companyName],
+    ['Business email', companyEmail],
+    ['Contact', [contactName, contactEmail].filter(Boolean).join(' · ')],
+    ['Phone', phone],
+    ['Website', website],
+    ['City', city],
+    ['Submitted', new Date(submittedAt).toLocaleString()]
+  ].filter(([, value]) => value);
+
+  const detailsTable = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 22px;border:1px solid ${COLORS.sandBorder};border-radius:12px;overflow:hidden;">
+    ${rows.map(([label, value], index) => `
+    <tr style="background:${index % 2 ? '#ffffff' : COLORS.sand};">
+      <td style="padding:10px 14px;font-size:12px;font-weight:700;color:${COLORS.ink};width:130px;">${escapeHtml(label)}</td>
+      <td style="padding:10px 14px;font-size:13px;color:${COLORS.muted};">${escapeHtml(value)}</td>
+    </tr>`).join('')}
+  </table>`;
+
+  return brandEmail({
+    title: `New listing: ${companyName || 'Company'}`,
+    preheader: `${companyName || 'A company'} submitted a new listing for review.`,
+    contentHtml: [
+      eyebrow('New company listing'),
+      heading(`${companyName || 'A company'} submitted a listing`),
+      paragraph('A new software house registration is waiting in the moderation queue.'),
+      detailsTable,
+      `<p style="margin:0 0 16px;"><a href="${escapeHtml(adminUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background:${COLORS.rust};color:#ffffff;font-weight:700;text-decoration:none;border-radius:10px;font-size:14px;">Review in admin console</a></p>`,
+      paragraph(`If the button does not work, open this link: ${escapeHtml(adminUrl)}`)
+    ].join(''),
+    footerNote: 'Internal notification.'
+  });
+}
+
+const JOB_DECISIONS = {
+  approve: {
+    eyebrow: 'Job approved',
+    title: 'Your job is now live',
+    message: 'Your job listing passed review and is now visible on the GSHA Jobs board for 30 days. You can renew it from your company dashboard before it expires.'
+  },
+  request_changes: {
+    eyebrow: 'Changes requested',
+    title: 'Your job needs a few changes',
+    message: 'The moderation team reviewed your job and asked for changes before it can go live. Update the listing in your company dashboard and resubmit it.'
+  },
+  reject: {
+    eyebrow: 'Job rejected',
+    title: 'Your job was not approved',
+    message: 'The moderation team could not approve this job listing. Please review the reason below before posting again.'
+  }
+};
+
+/** Branded decision email for a job listing (approved / changes requested / rejected). */
+export function jobDecisionEmailHtml({ companyName = '', jobTitle = '', decision = 'approve', reason = '' }) {
+  const config = JOB_DECISIONS[decision] || JOB_DECISIONS.request_changes;
+  const note = String(reason || '').trim()
+    ? `<div style="margin:4px 0 22px;padding:16px 18px;background:${COLORS.sand};border-left:3px solid ${COLORS.rust};border-radius:0 10px 10px 0;color:${COLORS.ink};font-size:13px;line-height:1.7;">${escapeHtml(reason)}</div>`
+    : '';
+  const contentHtml = [
+    eyebrow(config.eyebrow),
+    heading(config.title),
+    paragraph(`Hello ${escapeHtml(companyName || 'team')},`),
+    paragraph(`This is an update about your job listing <strong>${escapeHtml(jobTitle || 'Untitled job')}</strong>.`),
+    paragraph(config.message),
+    note,
+    paragraph(`Manage your jobs from the company dashboard on ${escapeHtml(BRAND.name)}.`)
+  ].join('');
+
+  return brandEmail({
+    title: `${BRAND.shortName} job update: ${jobTitle}`,
+    preheader: config.eyebrow,
+    contentHtml,
+    footerNote: 'You are receiving this because your company posted a job on GSHA.'
+  });
+}
+
+/** Alert to the company when someone applies to one of its jobs. */
+export function jobApplicationEmailHtml({ companyName = '', jobTitle = '', applicantName = '', applicantEmail = '' }) {
+  const contentHtml = [
+    eyebrow('New job applicant'),
+    heading('Someone applied to your job'),
+    paragraph(`Hello ${escapeHtml(companyName || 'team')},`),
+    paragraph(`<strong>${escapeHtml(applicantName || 'A candidate')}</strong> (${escapeHtml(applicantEmail)}) applied for <strong>${escapeHtml(jobTitle || 'your job')}</strong>.`),
+    paragraph('Review the applicant, download their CV and update their status in your company dashboard.')
+  ].join('');
+
+  return brandEmail({
+    title: `New applicant: ${jobTitle}`,
+    preheader: `${applicantName} applied to ${jobTitle}`,
+    contentHtml
+  });
+}
+
+/** Daily digest of new applicants, grouped per job. */
+export function jobApplicantDigestEmailHtml({ companyName = '', jobs = [] }) {
+  const blocks = jobs.map((entry) => `
+    <div style="margin:0 0 16px;padding:14px 16px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-radius:12px;">
+      <div style="font-weight:800;color:${COLORS.ink};margin-bottom:6px;">${escapeHtml(entry.title)} <span style="color:${COLORS.muted};font-weight:600;">(${entry.applicants.length} new)</span></div>
+      ${entry.applicants.map((a) => `<div style="font-size:13px;color:${COLORS.muted};padding:2px 0;">${escapeHtml(a.name || 'Candidate')} · ${escapeHtml(a.email || '')}${a.role ? ` · ${escapeHtml(a.role)}` : ''}</div>`).join('')}
+    </div>`).join('');
+
+  const contentHtml = [
+    eyebrow('Daily applicant digest'),
+    heading('New applicants today'),
+    paragraph(`Hello ${escapeHtml(companyName || 'team')}, here is a summary of the candidates who applied to your jobs recently.`),
+    blocks || paragraph('No new applicants.'),
+    paragraph('Open your company dashboard to shortlist or reject candidates.')
+  ].join('');
+
+  return brandEmail({
+    title: `${BRAND.shortName} daily applicant digest`,
+    preheader: 'New applicants for your jobs',
+    contentHtml
   });
 }

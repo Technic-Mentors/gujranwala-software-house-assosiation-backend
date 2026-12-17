@@ -9,6 +9,7 @@ import { connectDB } from './config/db.js';
 import Company from './models/Company.js';
 import { Category } from './models/Taxonomy.js';
 import { PUBLIC_UPLOAD_DIR } from './config/paths.js';
+import { registrationLogger } from './middleware/registrationLogger.js';
 
 import authRoutes from './routes/auth.js';
 import companyRoutes from './routes/companies.js';
@@ -18,6 +19,7 @@ import verificationRoutes from './routes/verification.js';
 import reportRoutes from './routes/reports.js';
 import adminRoutes from './routes/admin.js';
 import contentRoutes from './routes/content.js';
+import jobRoutes from './routes/jobs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -67,6 +69,7 @@ app.use(
 );
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
+app.use(registrationLogger);
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -93,6 +96,7 @@ app.use('/api/verification', verificationRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/content', contentRoutes);
+app.use('/api/jobs', jobRoutes);
 
 // PL-SEO-01: Dynamic Sitemap & Robots.txt
 app.get('/sitemap.xml', async (req, res) => {

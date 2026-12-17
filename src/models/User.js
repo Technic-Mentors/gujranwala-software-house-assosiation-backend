@@ -13,6 +13,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: [
         'buyer',
+        'job_seeker',
         'company_user',
         'moderator',
         'membership_officer',
@@ -45,6 +46,16 @@ const userSchema = new mongoose.Schema(
       emailOnModeration: { type: Boolean, default: true },
       weeklyDigest: { type: Boolean, default: false }
     },
+    // Job seeker profile (filled in after signing up).
+    phone: { type: String, trim: true, default: '' },
+    city: { type: String, trim: true, default: '' },
+    currentRole: { type: String, trim: true, default: '' },
+    yearsExperience: { type: Number, min: 0, max: 60, default: null },
+    cvPath: { type: String, default: '' },
+    cvOriginalName: { type: String, default: '' },
+    linkedinUrl: { type: String, trim: true, default: '' },
+    savedJobs: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Job' }],
+    jobSeekerSuspended: { type: Boolean, default: false },
     deletionRequestedAt: { type: Date, default: null }
   },
   { timestamps: true }

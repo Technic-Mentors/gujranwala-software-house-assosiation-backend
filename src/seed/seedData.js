@@ -528,7 +528,8 @@ GSHA provides four transparent verification levels so local and international bu
 
 1. **Accuracy of Listings**: Companies are responsible for keeping their services, products, team size, and contact details accurate. Material edits are held for moderator review.
 2. **Neutral Governance**: Governance committee members and moderators may never approve, reject, or edit their own company's listing.
-3. **Takedown & Appeals**: Any visitor may report a listing for impersonation, false claims, or abuse. Companies may submit an appeal with supporting evidence.`
+3. **Takedown & Appeals**: Any visitor may report a listing for impersonation, false claims, or abuse. Companies may submit an appeal with supporting evidence.
+4. **Job Board**: Job listings are reviewed before going live. Companies must never charge candidates any fee for applying or being hired, and job seekers must provide accurate profile and CV information. GSHA may remove jobs or suspend accounts that abuse the board.`
     },
     {
       slug: 'privacy',
@@ -537,6 +538,7 @@ GSHA provides four transparent verification levels so local and international bu
 
 - **Data Minimization**: We collect only the information needed to operate the directory and deliver buyer inquiries.
 - **Restricted Verification Documents**: Registration and tax documents (NTN/SECP/PSEB) are stored in restricted access storage, visible only to authorized moderators and the submitting company, and subject to a 2-year retention limit.
+- **Job Seeker Data**: If you create a job seeker profile, your name, phone, city, role, experience, skills and CV are shared only with the companies you apply to and GSHA administrators. You can delete your profile and CV at any time from your job seeker portal.
 - **Your Rights**: Registered users and companies may export their data in JSON format or request account deletion at any time from their dashboard.`
     },
     {

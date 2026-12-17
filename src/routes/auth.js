@@ -8,7 +8,7 @@ import Company from '../models/Company.js';
 import { authenticate, signToken } from '../middleware/auth.js';
 import { sendEmail, isSmtpConfigured } from '../utils/email.js';
 import { BRAND, OTP_EXPIRY_MS, OTP_EXPIRY_SECONDS } from '../utils/constants.js';
-import { otpEmailHtml, welcomeEmailHtml } from '../utils/emailTemplates.js';
+import { otpEmailHtml, welcomeEmailHtml, adminNewListingEmailHtml } from '../utils/emailTemplates.js';
 import { recordAudit } from '../utils/audit.js';
 
 const router = express.Router();
@@ -87,6 +87,27 @@ router.post('/register-company', async (req, res) => {
 
     await sendOtpEmail(user, otp, `${BRAND.shortName} company account`);
 
+    // Alert the association inbox about the new listing; never block registration.
+    try {
+      await sendEmail({
+        to: process.env.ADMIN_NOTIFICATION_EMAIL || 'hello@kualitysoft.co.uk',
+        subject: `[${BRAND.shortName}] New company listing: ${company.name}`,
+        text: `A new company listing was submitted.\n\nCompany: ${company.name}\nBusiness email: ${company.email}\nContact: ${user.name} (${user.email})\nPhone: ${company.phone || 'N/A'}\nWebsite: ${company.website || 'N/A'}\nCity: ${city || 'Gujranwala'}\n\nReview it in the admin console.`,
+        html: adminNewListingEmailHtml({
+          companyName: company.name,
+          companyEmail: company.email,
+          contactName: user.name,
+          contactEmail: user.email,
+          phone: company.phone,
+          website: company.website,
+          city: city || 'Gujranwala'
+        }),
+        replyTo: company.email || undefined
+      });
+    } catch (err) {
+      console.error('[EMAIL] Could not send new-listing alert:', err.message);
+    }
+
     await recordAudit({
       actor: user,
       action: 'COMPANY_REGISTERED',
@@ -144,6 +165,45 @@ router.post('/register-buyer', async (req, res) => {
       token,
       requiresOtpVerification: true,
       user: { id: user._id, name: user.name, email: user.email, role: user.role, emailVerified: false, shortlist: [] },
+      otpExpiresAt: user.emailOtpExpiresAt,
+      otpExpirySeconds: OTP_EXPIRY_SECONDS,
+      devOtp: process.env.NODE_ENV !== 'production' && !isSmtpConfigured() ? otp : undefined
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Job seeker registration: name, email and email OTP only - the profile is
+// completed later in the job seeker portal.
+router.post('/register-job-seeker', async (req, res) => {
+  try {
+    const { name, email, consentGiven } = req.body;
+    if (!name || !email) return res.status(400).json({ error: 'Name and email are required.' });
+    if (!consentGiven) return res.status(400).json({ error: 'Please accept the Terms and Privacy Policy to continue.' });
+
+    const existing = await User.findOne({ email: String(email).toLowerCase() });
+    if (existing) return res.status(409).json({ error: 'Email already registered.' });
+
+    const otp = generateOtp();
+    const user = await User.create({
+      name: String(name).trim().slice(0, 120),
+      email: String(email).toLowerCase().trim(),
+      role: 'job_seeker',
+      emailVerified: false,
+      emailOtp: otp,
+      emailOtpExpiresAt: otpExpiresAt(),
+      consentGiven: true,
+      consentAt: new Date()
+    });
+
+    await sendOtpEmail(user, otp, `${BRAND.shortName} job seeker account`);
+
+    const token = signToken(user);
+    res.status(201).json({
+      token,
+      requiresOtpVerification: true,
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, emailVerified: false },
       otpExpiresAt: user.emailOtpExpiresAt,
       otpExpirySeconds: OTP_EXPIRY_SECONDS,
       devOtp: process.env.NODE_ENV !== 'production' && !isSmtpConfigured() ? otp : undefined
@@ -319,7 +379,7 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
-    if (accountType === 'buyer' && user.role !== 'buyer') {
+    if (accountType === 'buyer' && !['buyer', 'job_seeker'].includes(user.role)) {
       return res.status(403).json({ error: 'This email is registered as a Company/Staff account. Please use Company / Staff Sign In.' });
     }
     if (accountType === 'company' && user.role === 'buyer') {

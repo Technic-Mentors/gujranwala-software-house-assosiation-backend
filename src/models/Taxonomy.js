@@ -8,6 +8,7 @@ const categorySchema = new mongoose.Schema(
     parentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null },
     description: { type: String, trim: true, default: '' },
     isRetired: { type: Boolean, default: false },
+    isFrozen: { type: Boolean, default: false },
     mergedIntoId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null },
     order: { type: Number, default: 0 }
   },

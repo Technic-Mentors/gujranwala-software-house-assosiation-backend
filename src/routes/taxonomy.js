@@ -12,7 +12,7 @@ const router = express.Router();
 router.get('/', async (_req, res) => {
   try {
     const [categories, lists] = await Promise.all([
-      Category.find({ isRetired: false }).sort({ order: 1, name: 1 }).lean(),
+      Category.find({ isRetired: false, isFrozen: { $ne: true } }).sort({ order: 1, name: 1 }).lean(),
       ControlledList.find({ isActive: true }).sort({ name: 1 }).lean()
     ]);
 
@@ -93,6 +93,38 @@ router.put('/categories/:id', authenticate, requireRoles('super_admin', 'content
       targetType: 'Category',
       targetId: cat._id,
       reason: `Renamed/updated category from "${oldName}" to "${cat.name}"`
+    });
+    res.json({ category: cat });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin list of categories, including frozen ones so they can be unfrozen.
+router.get('/categories', authenticate, requireRoles('super_admin', 'moderator', 'content_editor'), async (_req, res) => {
+  try {
+    const categories = await Category.find({ isRetired: false }).sort({ order: 1, name: 1 }).lean();
+    res.json({ categories });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Freeze / unfreeze a category. Frozen categories stay on existing companies
+// but disappear from the public taxonomy and selection lists.
+router.patch('/categories/:id/freeze', authenticate, requireRoles('super_admin', 'content_editor'), async (req, res) => {
+  try {
+    const cat = await Category.findById(req.params.id);
+    if (!cat) return res.status(404).json({ error: 'Category not found.' });
+    cat.isFrozen = req.body.isFrozen !== undefined ? Boolean(req.body.isFrozen) : !cat.isFrozen;
+    await cat.save();
+
+    await recordAudit({
+      actor: req.user,
+      action: cat.isFrozen ? 'CATEGORY_FROZEN' : 'CATEGORY_UNFROZEN',
+      targetType: 'Category',
+      targetId: cat._id,
+      reason: `${cat.isFrozen ? 'Froze' : 'Unfroze'} category: ${cat.name}`
     });
     res.json({ category: cat });
   } catch (err) {

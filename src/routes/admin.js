@@ -8,12 +8,14 @@ import Report from '../models/Report.js';
 import Inquiry from '../models/Inquiry.js';
 import Product from '../models/Product.js';
 import TeamMember from '../models/TeamMember.js';
+import Job from '../models/Job.js';
+import JobApplication from '../models/JobApplication.js';
 import AuditLog from '../models/AuditLog.js';
 import { authenticate, requireRoles, isSelfCompanyConflict } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
 import { sendEmail } from '../utils/email.js';
 import { BRAND } from '../utils/constants.js';
-import { listingDecisionEmailHtml } from '../utils/emailTemplates.js';
+import { listingDecisionEmailHtml, jobDecisionEmailHtml } from '../utils/emailTemplates.js';
 
 const router = express.Router();
 
@@ -24,7 +26,7 @@ router.use(authenticate, requireRoles(...ADMIN_ROLES));
 // PL-ADM-02: Moderation queue (listings, pending edits, verifications, reports)
 router.get('/moderation-queue', requireRoles('super_admin', 'moderator', 'governance_committee', 'auditor'), async (_req, res) => {
   try {
-    const [pendingListings, pendingEdits, pendingVerifications, reports] = await Promise.all([
+    const [pendingListings, pendingEdits, pendingVerifications, reports, pendingJobs, liveJobs, applicationsThisWeek, jobSeekers] = await Promise.all([
       Company.find({ listingStatus: { $in: ['pending_review', 'more_info_requested'] } })
         .select('-pendingEdits -moderationNotes -rejectionReason -teamMembers.photoUrl')
         .populate('ownerUserId', 'name email')
@@ -42,10 +44,20 @@ router.get('/moderation-queue', requireRoles('super_admin', 'moderator', 'govern
       Report.find({ status: { $in: ['open', 'under_review', 'appealed'] } })
         .populate('companyId', 'name slug listingStatus')
         .sort({ createdAt: -1 })
-        .lean()
+        .lean(),
+      Job.countDocuments({ status: 'pending_review' }),
+      Job.countDocuments({ status: 'live' }),
+      JobApplication.countDocuments({ createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } }),
+      User.countDocuments({ role: 'job_seeker' })
     ]);
 
-    res.json({ pendingListings, pendingEdits, pendingVerifications, reports });
+    res.json({
+      pendingListings,
+      pendingEdits,
+      pendingVerifications,
+      reports,
+      jobStats: { pendingJobs, liveJobs, applicationsThisWeek, jobSeekers }
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -204,6 +216,16 @@ router.patch('/memberships/:companyId', requireRoles('super_admin', 'membership_
     }
 
     await company.save();
+
+    // A lapsed membership pauses live jobs; reactivation resumes them.
+    if (company.membershipStatus === 'member') {
+      await Job.updateMany(
+        { companyId: company._id, status: 'paused', deadline: { $gt: new Date() } },
+        { $set: { status: 'live' } }
+      );
+    } else {
+      await Job.updateMany({ companyId: company._id, status: 'live' }, { $set: { status: 'paused' } });
+    }
 
     await recordAudit({
       actor: req.user,
@@ -373,6 +395,258 @@ router.get('/analytics', async (_req, res) => {
   }
 });
 
+// Inquiry monitoring: what companies are receiving (read-only for staff).
+router.get('/inquiries', requireRoles('super_admin', 'moderator', 'governance_committee', 'auditor'), async (_req, res) => {
+  try {
+    const [inquiries, companyRollups, statusBreakdown, total] = await Promise.all([
+      Inquiry.find({})
+        .populate('companyId', 'name slug email logoUrl')
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean(),
+      Inquiry.aggregate([
+        {
+          $group: {
+            _id: '$companyId',
+            count: { $sum: 1 },
+            newCount: { $sum: { $cond: [{ $eq: ['$status', 'new'] }, 1, 0] } },
+            wonCount: { $sum: { $cond: [{ $eq: ['$status', 'won'] }, 1, 0] } },
+            lastAt: { $max: '$createdAt' }
+          }
+        },
+        { $sort: { count: -1 } }
+      ]),
+      Inquiry.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+      Inquiry.countDocuments()
+    ]);
+
+    const companies = await Company.find({ _id: { $in: companyRollups.map((row) => row._id) } })
+      .select('name slug email')
+      .lean();
+    const companyMap = new Map(companies.map((company) => [String(company._id), company]));
+
+    const byCompany = companyRollups.map((row) => {
+      const company = companyMap.get(String(row._id));
+      return {
+        companyId: row._id,
+        name: company?.name || 'Removed company',
+        slug: company?.slug || '',
+        email: company?.email || '',
+        count: row.count,
+        newCount: row.newCount,
+        wonCount: row.wonCount,
+        lastAt: row.lastAt
+      };
+    });
+
+    res.json({ total, statusBreakdown, byCompany, inquiries });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Job moderation ────────────────────────────────────────────────────────────
+function jobReviewChecklist(job) {
+  const text = `${job.title || ''}\n${job.description || ''}`;
+  const company = job.companyId && typeof job.companyId === 'object' ? job.companyId : {};
+  return {
+    companyActiveMember: company.membershipStatus === 'member' && company.listingStatus === 'approved',
+    noCandidateFees: !/(registration|processing|application|training|security|interview)\s*fee|pay\s+(us|to\s+apply)|security\s+deposit|charge[sd]?\s+candidates?/i.test(text),
+    noContactDetails: !/[\w.+-]+@[\w-]+\.[\w.-]+|(\+?\d[\d\s-]{8,}\d)|wa\.me|whatsapp|https?:\/\//i.test(text),
+    noDiscriminatoryWording: !/\b(male|female|men|women)\s*only\b|\bonly\s+(males?|females?|men|women)\b|marital\s+status|married\s+only|\bage\s*(limit|below|above|between)?\s*\d{2}\b|\bno\s+(ladies|women|men)\b|\breligion\b|\bcaste\b/i.test(text)
+  };
+}
+
+// Job review queue with counts for the dashboard tiles.
+router.get('/jobs', requireRoles('super_admin', 'moderator', 'governance_committee', 'auditor'), async (_req, res) => {
+  try {
+    const now = new Date();
+    await Job.updateMany(
+      { status: 'live', $or: [{ expiresAt: { $lt: now } }, { deadline: { $lt: now } }] },
+      { $set: { status: 'expired' } }
+    );
+
+    const [pending, changesRequested, liveJobs, applicationsThisWeek, jobSeekers] = await Promise.all([
+      Job.find({ status: 'pending_review' })
+        .populate('companyId', 'name slug email logoUrl membershipStatus listingStatus')
+        .sort({ createdAt: 1 })
+        .lean(),
+      Job.find({ status: 'changes_requested' })
+        .populate('companyId', 'name slug email logoUrl membershipStatus listingStatus')
+        .sort({ updatedAt: -1 })
+        .lean(),
+      Job.countDocuments({ status: 'live' }),
+      JobApplication.countDocuments({ createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } }),
+      User.countDocuments({ role: 'job_seeker' })
+    ]);
+
+    res.json({
+      pending: pending.map((job) => ({ ...job, checklist: jobReviewChecklist(job) })),
+      changesRequested,
+      stats: { pendingJobs: pending.length, liveJobs, applicationsThisWeek, jobSeekers }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Approve / request changes / reject a job. A reason is required for the last two.
+router.post('/jobs/:id/decide', requireRoles('super_admin', 'moderator', 'governance_committee'), async (req, res) => {
+  try {
+    const job = await Job.findById(req.params.id).populate('companyId', 'name email membershipStatus');
+    if (!job) return res.status(404).json({ error: 'Job not found.' });
+    if (!['pending_review', 'changes_requested'].includes(job.status)) {
+      return res.status(400).json({ error: 'This job is not waiting for review.' });
+    }
+
+    const { decision, reason = '' } = req.body;
+    if (!['approve', 'request_changes', 'reject'].includes(decision)) {
+      return res.status(400).json({ error: 'Invalid decision.' });
+    }
+    if (decision !== 'approve' && !String(reason).trim()) {
+      return res.status(400).json({ error: 'A reason is required when requesting changes or rejecting.' });
+    }
+
+    if (decision === 'approve') {
+      job.status = 'live';
+      job.approvedAt = new Date();
+      job.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      job.reviewReason = '';
+    } else {
+      job.status = decision === 'reject' ? 'rejected' : 'changes_requested';
+      job.reviewReason = String(reason).trim();
+    }
+    await job.save();
+
+    await recordAudit({
+      actor: req.user,
+      action: decision === 'approve' ? 'JOB_APPROVED' : decision === 'reject' ? 'JOB_REJECTED' : 'JOB_CHANGES_REQUESTED',
+      targetType: 'Job',
+      targetId: job._id,
+      reason: String(reason).trim() || `Job approved: ${job.title}`
+    });
+
+    // Notify the company (best effort - never fail the decision because of email).
+    const company = job.companyId;
+    if (company?.email) {
+      try {
+        await sendEmail({
+          to: company.email,
+          subject: `[${BRAND.shortName} Jobs] ${decision === 'approve' ? 'Approved' : decision === 'reject' ? 'Rejected' : 'Changes requested'}: ${job.title}`,
+          text: `Hello ${company.name},\n\nYour job "${job.title}" was ${decision === 'approve' ? 'approved and is now live' : decision === 'reject' ? 'rejected' : 'returned for changes'}.${reason ? `\n\nReason: ${reason}` : ''}\n\nManage your jobs in the company dashboard.`,
+          html: jobDecisionEmailHtml({ companyName: company.name, jobTitle: job.title, decision, reason })
+        });
+      } catch (mailErr) {
+        console.error('[EMAIL] Job decision email failed:', mailErr.message);
+      }
+    }
+
+    res.json({ job });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Job seekers directory: search and suspend.
+router.get('/job-seekers', requireRoles('super_admin', 'moderator', 'governance_committee', 'auditor'), async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const filter = { role: 'job_seeker' };
+    if (q) {
+      const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ name: regex }, { email: regex }, { city: regex }, { skills: regex }];
+    }
+    const seekers = await User.find(filter)
+      .select('name email phone city currentRole yearsExperience skills cvOriginalName jobSeekerSuspended emailVerified createdAt')
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+
+    const applicationCounts = await JobApplication.aggregate([
+      { $match: { applicantUserId: { $in: seekers.map((s) => s._id) } } },
+      { $group: { _id: '$applicantUserId', count: { $sum: 1 } } }
+    ]);
+    const countMap = new Map(applicationCounts.map((row) => [String(row._id), row.count]));
+
+    res.json({ seekers: seekers.map((s) => ({ ...s, applicationsCount: countMap.get(String(s._id)) || 0 })) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.patch('/job-seekers/:id/suspend', requireRoles('super_admin', 'moderator', 'governance_committee'), async (req, res) => {
+  try {
+    const seeker = await User.findOne({ _id: req.params.id, role: 'job_seeker' });
+    if (!seeker) return res.status(404).json({ error: 'Job seeker not found.' });
+    seeker.jobSeekerSuspended = Boolean(req.body.suspended);
+    await seeker.save();
+    await recordAudit({
+      actor: req.user,
+      action: seeker.jobSeekerSuspended ? 'JOB_SEEKER_SUSPENDED' : 'JOB_SEEKER_REINSTATED',
+      targetType: 'User',
+      targetId: seeker._id,
+      reason: `${seeker.jobSeekerSuspended ? 'Suspended' : 'Reinstated'} job seeker ${seeker.email}`
+    });
+    res.json({ user: { _id: seeker._id, name: seeker.name, email: seeker.email, jobSeekerSuspended: seeker.jobSeekerSuspended } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Header notification feed: items waiting for staff attention.
+router.get('/notifications', async (_req, res) => {
+  try {
+    const [listings, edits, verifications, reports, deletions, pendingJobs, counts] = await Promise.all([
+      Company.find({ listingStatus: { $in: ['pending_review', 'more_info_requested'] } })
+        .select('name createdAt').sort({ createdAt: -1 }).limit(8).lean(),
+      Company.find({ hasPendingEdits: true })
+        .select('name updatedAt').sort({ updatedAt: -1 }).limit(8).lean(),
+      VerificationRecord.find({ status: { $in: ['pending', 'more_info_requested'] } })
+        .populate('companyId', 'name').select('companyId documentType createdAt').sort({ createdAt: -1 }).limit(8).lean(),
+      Report.find({ status: { $in: ['open', 'under_review', 'appealed'] } })
+        .populate('companyId', 'name').select('companyId reason createdAt').sort({ createdAt: -1 }).limit(8).lean(),
+      User.find({ deletionRequestedAt: { $ne: null } })
+        .select('name email deletionRequestedAt').sort({ deletionRequestedAt: -1 }).limit(8).lean(),
+      Job.find({ status: 'pending_review' })
+        .populate('companyId', 'name').select('title companyId createdAt').sort({ createdAt: -1 }).limit(8).lean(),
+      Promise.all([
+        Company.countDocuments({ listingStatus: { $in: ['pending_review', 'more_info_requested'] } }),
+        Company.countDocuments({ hasPendingEdits: true }),
+        VerificationRecord.countDocuments({ status: { $in: ['pending', 'more_info_requested'] } }),
+        Report.countDocuments({ status: { $in: ['open', 'under_review', 'appealed'] } }),
+        User.countDocuments({ deletionRequestedAt: { $ne: null } }),
+        Job.countDocuments({ status: 'pending_review' })
+      ])
+    ]);
+
+    const [listingCount, editCount, verificationCount, reportCount, deletionCount, jobCount] = counts;
+
+    const notifications = [
+      ...listings.map((c) => ({ id: `listing-${c._id}`, type: 'listing', title: `New listing: ${c.name}`, subtitle: 'Waiting for review', createdAt: c.createdAt })),
+      ...pendingJobs.map((job) => ({ id: `job-${job._id}`, type: 'job', title: `New job: ${job.title}`, subtitle: job.companyId?.name || 'Company', createdAt: job.createdAt })),
+      ...edits.map((c) => ({ id: `edit-${c._id}`, type: 'edit', title: `Profile edit: ${c.name}`, subtitle: 'Pending approval', createdAt: c.updatedAt })),
+      ...verifications.map((v) => ({ id: `verification-${v._id}`, type: 'verification', title: `Verification: ${v.companyId?.name || 'Company'}`, subtitle: `${String(v.documentType || '').toUpperCase()} document`, createdAt: v.createdAt })),
+      ...reports.map((r) => ({ id: `report-${r._id}`, type: 'report', title: `Report: ${r.companyId?.name || 'Company'}`, subtitle: String(r.reason || '').replace(/_/g, ' '), createdAt: r.createdAt })),
+      ...deletions.map((u) => ({ id: `deletion-${u._id}`, type: 'deletion', title: `Deletion request: ${u.name || u.email}`, subtitle: 'Account deletion requested', createdAt: u.deletionRequestedAt }))
+    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+    res.json({
+      total: listingCount + editCount + verificationCount + reportCount + deletionCount + jobCount,
+      counts: {
+        listings: listingCount,
+        jobs: jobCount,
+        edits: editCount,
+        verifications: verificationCount,
+        reports: reportCount,
+        deletions: deletionCount
+      },
+      notifications
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // PL-ADM-03: Immutable Audit Logs
 router.get('/audit-logs', requireRoles('super_admin', 'auditor', 'governance_committee', 'moderator'), async (req, res) => {
   try {
@@ -500,6 +774,9 @@ router.delete('/companies/:id', requireRoles('super_admin', 'moderator', 'govern
       await User.findByIdAndUpdate(company.ownerUserId, { $unset: { companyId: '' } });
     }
     await Company.findByIdAndDelete(company._id);
+    // Keep job data consistent when a company is removed.
+    await Job.deleteMany({ companyId: company._id });
+    await JobApplication.deleteMany({ companyId: company._id });
 
     await recordAudit({
       actor: req.user,
@@ -571,6 +848,106 @@ router.delete('/team/:id', requireRoles('super_admin', 'content_editor'), async 
     await recordAudit({ actor: req.user, action: 'TEAM_MEMBER_REMOVED', targetType: 'TeamMember', targetId: member._id, reason: `Removed ${member.name}` });
     res.json({ message: `${member.name} removed.` });
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin-side edit of a company record (identity, contact, profile and listing status).
+router.patch('/companies/:id', requireRoles('super_admin', 'membership_officer', 'moderator', 'governance_committee'), async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id);
+    if (!company) return res.status(404).json({ error: 'Company not found.' });
+
+    if (isSelfCompanyConflict(req.user, company._id)) {
+      return res.status(403).json({ error: 'Conflict of interest rule: cannot edit your own or an affiliated company.' });
+    }
+
+    const body = req.body || {};
+
+    if (body.name !== undefined) {
+      const name = String(body.name).trim();
+      if (!name) return res.status(400).json({ error: 'Company name is required.' });
+      if (name.length > 120) return res.status(400).json({ error: 'Company name must be 120 characters or fewer.' });
+      company.name = name;
+    }
+    if (body.tagline !== undefined) {
+      const tagline = String(body.tagline).trim();
+      if (tagline.length > 120) return res.status(400).json({ error: 'Tagline must be 120 characters or fewer.' });
+      company.tagline = tagline;
+    }
+
+    for (const field of ['description', 'website', 'email', 'phone', 'whatsapp', 'ceoName', 'minProjectSize', 'hourlyRate']) {
+      if (body[field] !== undefined) company[field] = String(body[field]).trim();
+    }
+
+    for (const field of ['languages', 'industries', 'technologies']) {
+      if (body[field] !== undefined) {
+        if (!Array.isArray(body[field])) return res.status(400).json({ error: `${field} must be a list.` });
+        company[field] = body[field].map((item) => String(item).trim()).filter(Boolean).slice(0, 100);
+      }
+    }
+
+    if (body.foundingYear !== undefined) {
+      if (body.foundingYear === '' || body.foundingYear === null) {
+        company.foundingYear = undefined;
+      } else {
+        const year = Number(body.foundingYear);
+        if (!Number.isInteger(year) || year < 1980 || year > 2030) {
+          return res.status(400).json({ error: 'Business since must be a year between 1980 and 2030.' });
+        }
+        company.foundingYear = year;
+      }
+    }
+
+    const enumFields = {
+      teamSizeBand: Company.schema.path('teamSizeBand')?.enumValues,
+      listingStatus: Company.schema.path('listingStatus')?.enumValues,
+      verificationLevel: Company.schema.path('verificationLevel')?.enumValues
+    };
+    for (const [field, allowed] of Object.entries(enumFields)) {
+      if (body[field] !== undefined && allowed?.length) {
+        if (!allowed.includes(body[field])) return res.status(400).json({ error: `Invalid ${field}.` });
+        company[field] = body[field];
+      }
+    }
+
+    if (body.primaryLocation && typeof body.primaryLocation === 'object') {
+      const city = String(body.primaryLocation.city || '').trim();
+      const area = String(body.primaryLocation.area || '').trim();
+      const address = String(body.primaryLocation.address || '').trim();
+      if (!company.locations?.length) {
+        company.locations = [{ city: city || 'Gujranwala', area, address, isPrimary: true }];
+      } else {
+        company.locations[0].city = city || company.locations[0].city || 'Gujranwala';
+        company.locations[0].area = area;
+        company.locations[0].address = address;
+        company.locations[0].isPrimary = true;
+      }
+    }
+
+    if (body.socialLinks && typeof body.socialLinks === 'object') {
+      for (const network of ['linkedin', 'github', 'twitter', 'facebook', 'instagram']) {
+        if (body.socialLinks[network] !== undefined) {
+          company.socialLinks[network] = String(body.socialLinks[network]).trim();
+        }
+      }
+    }
+
+    await company.save();
+
+    await recordAudit({
+      actor: req.user,
+      action: 'COMPANY_UPDATED_BY_ADMIN',
+      targetType: 'Company',
+      targetId: company._id,
+      reason: `Admin ${req.user.email} edited ${company.name}'s company details.`
+    });
+
+    res.json({ company });
+  } catch (err) {
+    if (err.name === 'ValidationError') {
+      return res.status(400).json({ error: Object.values(err.errors)[0]?.message || 'Invalid company data.' });
+    }
     res.status(500).json({ error: err.message });
   }
 });

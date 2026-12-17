@@ -25,6 +25,7 @@ const companySchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    ceoName: { type: String, trim: true, maxlength: 120, default: '' },
     logoUrl: { type: String, default: '' },
     tagline: { type: String, trim: true, maxlength: 120, default: '' },
     description: { type: String, trim: true, default: '' },
