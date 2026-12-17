@@ -9,7 +9,7 @@ import { connectDB } from './config/db.js';
 import Company from './models/Company.js';
 import { Category } from './models/Taxonomy.js';
 import { PUBLIC_UPLOAD_DIR } from './config/paths.js';
-import { registrationLogger } from './middleware/registrationLogger.js';
+import { errorLogger, captureApiError } from './middleware/errorLogger.js';
 
 import authRoutes from './routes/auth.js';
 import companyRoutes from './routes/companies.js';
@@ -69,7 +69,8 @@ app.use(
 );
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
-app.use(registrationLogger);
+// Global error capture: every 5xx API response is stored in the database.
+app.use(errorLogger);
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -145,9 +146,11 @@ app.get('*', (req, res, next) => {
 });
 
 // Generic error handler so API clients always receive JSON (never an HTML error page).
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   console.error('[API] Unhandled error:', err);
   const status = err.status || err.statusCode || 500;
+  res.locals.errorLogged = true;
+  captureApiError({ req, err, statusCode: status, source: 'middleware' });
   res.status(status).json({
     error: err.message || 'Internal server error'
   });
