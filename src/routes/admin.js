@@ -105,6 +105,17 @@ router.post('/listings/:id/decide', requireRoles('super_admin', 'moderator', 'go
       return res.status(400).json({ error: 'Invalid moderation decision.' });
     }
 
+    // Keep a permanent, admin-only trail of why a listing was rejected or
+    // returned for more information.
+    company.moderationHistory.push({
+      action: decision,
+      reason: String(reason || '').trim(),
+      actorEmail: req.user.email || ''
+    });
+    if (company.moderationHistory.length > 50) {
+      company.moderationHistory = company.moderationHistory.slice(-50);
+    }
+
     await company.save();
 
     await recordAudit({

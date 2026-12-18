@@ -86,6 +86,15 @@ const companySchema = new mongoose.Schema(
     eligibilityChecked: { type: Boolean, default: false },
     moderationNotes: { type: String, default: '' },
     rejectionReason: { type: String, default: '' },
+    // Admin-only record of every moderation decision and its reason.
+    moderationHistory: [
+      {
+        action: { type: String, default: '' },
+        reason: { type: String, default: '' },
+        actorEmail: { type: String, default: '' },
+        createdAt: { type: Date, default: Date.now }
+      }
+    ],
     ownerUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
     // Privacy & Consent (PL-PRV-01)
