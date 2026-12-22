@@ -9,7 +9,7 @@ import { connectDB } from './config/db.js';
 import Company from './models/Company.js';
 import { Category } from './models/Taxonomy.js';
 import { PUBLIC_UPLOAD_DIR } from './config/paths.js';
-import { errorLogger, captureApiError } from './middleware/errorLogger.js';
+import { errorLogger, captureApiError, formatPublicError } from './middleware/errorLogger.js';
 
 import authRoutes from './routes/auth.js';
 import companyRoutes from './routes/companies.js';
@@ -33,7 +33,8 @@ app.use(async (_req, res, next) => {
     await connectDB();
     return next();
   } catch (err) {
-    return res.status(500).json({ error: `Database connection failed: ${err.message}` });
+    console.error('[DB] Connection failed:', err.message);
+    return res.status(503).json({ error: formatPublicError(`Database connection failed: ${err.message}`) });
   }
 });
 
@@ -152,7 +153,7 @@ app.use((err, req, res, _next) => {
   res.locals.errorLogged = true;
   captureApiError({ req, err, statusCode: status, source: 'middleware' });
   res.status(status).json({
-    error: err.message || 'Internal server error'
+    error: status >= 500 ? formatPublicError(err.message) : (err.message || 'Request failed')
   });
 });
 
