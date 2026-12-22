@@ -36,8 +36,7 @@ function siteUrl() {
 function logoUrl() {
   const rawLogo = process.env.EMAIL_LOGO_URL || BRAND.logoUrl || '';
   if (rawLogo) return String(rawLogo);
-  // Attached inline by sendEmail(), so the logo renders even when the site
-  // URL is not publicly reachable or the mail client blocks remote images.
+  // Embedded inline by sendEmail() as a CID attachment (contentDisposition: inline).
   return 'cid:gsha-logo';
 }
 
@@ -68,7 +67,7 @@ function socialIcon(url, label, iconName) {
   return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-right:14px;color:${COLORS.ink};text-decoration:none;font-size:13px;font-weight:600;">${iconSvg(iconName)}<span style="margin-left:5px;">${escapeHtml(label)}</span></a>`;
 }
 
-/** Footer row of GSHA social links (PNG icon + label so they render in every mail client). */
+/** Footer row of GSHA social links (inline CID image + label). */
 function footerSocials() {
   const items = GSHA_SOCIALS.map(([icon, label, url]) => (
     `<a href="${url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:4px 14px 4px 0;color:${COLORS.softInk};text-decoration:none;font-size:11px;font-weight:600;"><img src="cid:social-${icon}" width="14" height="14" alt="${label}" style="vertical-align:-2px;border:0;margin-right:5px;" /><span>${label}</span></a>`

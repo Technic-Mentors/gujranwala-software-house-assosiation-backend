@@ -58,7 +58,9 @@ export async function sendEmail({ to, subject, html, text, replyTo }) {
       filename: 'gsha-logo.png',
       content: Buffer.from(GSHA_EMAIL_LOGO_BASE64, 'base64'),
       contentType: 'image/png',
-      cid: 'gsha-logo'
+      cid: 'gsha-logo',
+      // Inline so Gmail renders it in the body instead of listing it as a file.
+      contentDisposition: 'inline'
     });
   }
   for (const [cid, base64] of Object.entries(SOCIAL_ICON_BASE64)) {
@@ -67,7 +69,8 @@ export async function sendEmail({ to, subject, html, text, replyTo }) {
         filename: `${cid}.png`,
         content: Buffer.from(base64, 'base64'),
         contentType: 'image/png',
-        cid
+        cid,
+        contentDisposition: 'inline'
       });
     }
   }
