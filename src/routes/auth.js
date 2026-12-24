@@ -8,8 +8,9 @@ import Company from '../models/Company.js';
 import { authenticate, signToken } from '../middleware/auth.js';
 import { sendEmail, isSmtpConfigured } from '../utils/email.js';
 import { BRAND, OTP_EXPIRY_MS, OTP_EXPIRY_SECONDS } from '../utils/constants.js';
-import { otpEmailHtml, welcomeEmailHtml, adminNewListingEmailHtml } from '../utils/emailTemplates.js';
+import { otpEmailHtml, awaitingApprovalEmailHtml, adminNewListingEmailHtml } from '../utils/emailTemplates.js';
 import { recordAudit } from '../utils/audit.js';
+import { runVerificationChecks } from '../services/verification/verificationRunner.js';
 
 const router = express.Router();
 
@@ -84,6 +85,14 @@ router.post('/register-company', async (req, res) => {
 
     company.ownerUserId = user._id;
     await company.save();
+
+    // Automatically generate the initial verification report for the new listing
+    // without requiring any admin action; never block registration on external checks.
+    try {
+      await runVerificationChecks(company._id);
+    } catch (verifyErr) {
+      console.error('[VERIFY] Initial verification report failed:', verifyErr.message);
+    }
 
     await sendOtpEmail(user, otp, `${BRAND.shortName} company account`);
 
@@ -272,22 +281,21 @@ router.post('/verify-otp', async (req, res) => {
       }
     }
 
-    // Welcome email goes out once, when the account is first verified after sign-up.
-    // OTP sign-in also lands here, so it must never re-send the welcome message.
+    // Awaiting-approval email goes out once, when the account is first verified after sign-up.
+    // The Welcome email is sent only after the company's listing is approved.
     if (wasUnverified) {
       try {
         await sendEmail({
           to: user.email,
-          subject: `Welcome to ${BRAND.shortName}`,
-          html: welcomeEmailHtml({
+          subject: `${BRAND.shortName}: Your listing is awaiting approval`,
+          html: awaitingApprovalEmailHtml({
             name: user.name,
             companyName: company?.name || '',
-            socialLinks: company?.socialLinks || {},
-            companyUrl: company ? `${process.env.CLIENT_URL || 'https://gsha-directory.vercel.app'}/companies/${company.slug}` : ''
+            dashboardUrl: `${process.env.CLIENT_URL || 'https://gsha-directory.vercel.app'}/dashboard`
           })
         });
       } catch (emailErr) {
-        console.error('Welcome email failed:', emailErr.message);
+        console.error('Awaiting approval email failed:', emailErr.message);
       }
     }
 

@@ -248,31 +248,51 @@ export function inquiryEmailHtml({ companyName = '', buyerName = '', buyerEmail 
   });
 }
 
-/** Branded welcome email for new users. */
+/** Branded awaiting-approval email sent when a new user verifies their email on registration. */
+export function awaitingApprovalEmailHtml({ name = '', companyName = '', dashboardUrl = '' }) {
+  const dashLink = dashboardUrl
+    ? `<p style="margin:18px 0;font-size:13px;line-height:1.7;">
+      <a href="${escapeHtml(dashboardUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 18px;background:${COLORS.ink};color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;">Open Company Dashboard</a>
+    </p>`
+    : '';
+
+  return brandEmail({
+    title: `Your ${BRAND.shortName} listing is awaiting approval`,
+    preheader: `${companyName || 'Your listing'} is awaiting approval on ${BRAND.shortName}`,
+    contentHtml: [
+      eyebrow('Registration received'),
+      heading('Your listing is awaiting approval'),
+      paragraph(`Hello ${escapeHtml(name || 'there')},`),
+      paragraph(`Thank you for registering${companyName ? ` <strong>${escapeHtml(companyName)}</strong>` : ''} with ${BRAND.shortName}. Your email has been verified and your listing is now <strong>awaiting approval</strong>.`),
+      `<div style="margin:0 0 20px;padding:16px 18px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-left:3px solid ${COLORS.rust};border-radius:0 10px 10px 0;color:${COLORS.ink};font-size:13px;line-height:1.7;">
+        <strong>Speed up your approval:</strong> Log in to your dashboard and complete your phone OTP verification, office location confirmation, and business registration documents (FBR NTN, SECP, or PSEB). Once verified, we will send you a welcome email confirming your listing is live.
+      </div>`,
+      dashLink,
+      paragraph('If you have any questions, please contact us through the directory\'s contact page.'),
+      paragraph('Best regards,'),
+      paragraph(BRAND.name)
+    ].join('')
+  });
+}
+
+/** Branded welcome email sent once a company's listing is approved. */
 export function welcomeEmailHtml({ name = '', companyName = '', socialLinks = {}, companyUrl = '' }) {
   const socialHtml = buildSocialHtml(socialLinks);
 
   const companyUrlHtml = companyUrl
     ? `<p style="margin:12px 0;font-size:13px;line-height:1.7;">
-      <a href="${escapeHtml(companyUrl)}" target="_blank" rel="noopener noreferrer" style="color:${COLORS.ink};text-decoration:none;font-weight:700;">${escapeHtml(BRAND.name)} Company Profile</a>
+      <a href="${escapeHtml(companyUrl)}" target="_blank" rel="noopener noreferrer" style="color:${COLORS.ink};text-decoration:none;font-weight:700;">View ${escapeHtml(companyName || BRAND.name)} on ${escapeHtml(BRAND.shortName)}</a>
     </p>`
-    : '';
-
-  const pendingNote = companyName
-    ? `<div style="margin:0 0 20px;padding:16px 18px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-left:3px solid ${COLORS.rust};border-radius:0 10px 10px 0;color:${COLORS.ink};font-size:13px;line-height:1.7;">
-      <strong>Your company&apos;s listing is pending approval.</strong> We will notify you through a confirmation email as soon as it has been reviewed.
-    </div>`
     : '';
 
   return brandEmail({
     title: 'Welcome to Gujranwala Software House Association',
-    preheader: `Welcome to ${BRAND.shortName}`,
+    preheader: `Welcome to ${BRAND.shortName} — your listing is now live`,
     contentHtml: [
-      eyebrow('Welcome to our community'),
-      heading(`Welcome to GSHA, ${name || 'there'}`),
-      paragraph(`Hello ${escapeHtml(name || 'there')},`),
-      paragraph(`Thank you for registering with ${BRAND.shortName}. We are excited to have you as part of our community of verified software houses in Gujranwala.`),
-      pendingNote,
+      eyebrow('Listing approved'),
+      heading(`Welcome to GSHA, ${companyName || name || 'there'}`),
+      paragraph(`Hello ${escapeHtml(name || companyName || 'there')},`),
+      paragraph(`Great news! Your listing${companyName ? ` for <strong>${escapeHtml(companyName)}</strong>` : ''} has been approved and is now live on the ${BRAND.shortName} directory.`),
       socialHtml,
       companyUrlHtml,
       paragraph('If you have any questions, please visit our help center or contact us through the directory\'s contact page.'),

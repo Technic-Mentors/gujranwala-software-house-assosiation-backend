@@ -71,6 +71,16 @@ const companySchema = new mongoose.Schema(
       enum: ['unverified', 'email_verified', 'business_verified', 'association_member'],
       default: 'unverified'
     },
+    // AI-Powered Business Verification fields
+    verificationStatus: {
+      type: String,
+      enum: ['not_started', 'in_progress', 'pending_review', 'needs_info', 'verified', 'rejected'],
+      default: 'not_started'
+    },
+    verificationScore: { type: Number, min: 0, max: 100, default: 0 },
+    verificationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Verification', default: null },
+    verifiedAt: { type: Date, default: null },
+    verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     membershipStatus: {
       type: String,
       enum: ['non_member', 'member', 'lapsed'],

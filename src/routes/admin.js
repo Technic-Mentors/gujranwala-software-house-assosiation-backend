@@ -15,7 +15,7 @@ import { authenticate, requireRoles, isSelfCompanyConflict } from '../middleware
 import { recordAudit } from '../utils/audit.js';
 import { sendEmail } from '../utils/email.js';
 import { BRAND } from '../utils/constants.js';
-import { listingDecisionEmailHtml, jobDecisionEmailHtml } from '../utils/emailTemplates.js';
+import { listingDecisionEmailHtml, jobDecisionEmailHtml, welcomeEmailHtml } from '../utils/emailTemplates.js';
 
 const router = express.Router();
 
@@ -127,14 +127,28 @@ router.post('/listings/:id/decide', requireRoles('super_admin', 'moderator', 'go
     });
 
     if (company.email) {
-      const subject = `${BRAND.shortName} listing update: ${company.name}`;
-      const text = `Hello ${company.name},\n\nYour listing moderation decision is: ${decision}.\n${reason ? `Note: ${reason}\n` : ''}\nThank you,\n${BRAND.name}`;
-      await sendEmail({
-        to: company.email,
-        subject,
-        text,
-        html: listingDecisionEmailHtml({ companyName: company.name, decision, reason })
-      });
+      if (decision === 'approve') {
+        await sendEmail({
+          to: company.email,
+          subject: `Welcome to ${BRAND.shortName} — ${company.name} is now live!`,
+          text: `Hello ${company.name},\n\nCongratulations! Your listing has been approved and is now live on ${BRAND.name}.\n\nThank you,\n${BRAND.name}`,
+          html: welcomeEmailHtml({
+            name: company.ceoName || company.name,
+            companyName: company.name,
+            socialLinks: company.socialLinks || {},
+            companyUrl: `${process.env.CLIENT_URL || 'https://gsha-directory.vercel.app'}/companies/${company.slug}`
+          })
+        });
+      } else {
+        const subject = `${BRAND.shortName} listing update: ${company.name}`;
+        const text = `Hello ${company.name},\n\nYour listing moderation decision is: ${decision}.\n${reason ? `Note: ${reason}\n` : ''}\nThank you,\n${BRAND.name}`;
+        await sendEmail({
+          to: company.email,
+          subject,
+          text,
+          html: listingDecisionEmailHtml({ companyName: company.name, decision, reason })
+        });
+      }
     }
 
     res.json({ company });
