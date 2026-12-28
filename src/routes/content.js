@@ -25,6 +25,16 @@ router.get('/team', async (_req, res) => {
   }
 });
 
+router.get('/team/:id', async (req, res) => {
+  try {
+    const member = await TeamMember.findById(req.params.id).lean();
+    if (!member) return res.status(404).json({ error: 'Team member not found.' });
+    res.json({ member });
+  } catch {
+    res.status(404).json({ error: 'Team member not found.' });
+  }
+});
+
 router.get('/:slug', async (req, res) => {
   try {
     const page = await ContentPage.findOne({ slug: req.params.slug });

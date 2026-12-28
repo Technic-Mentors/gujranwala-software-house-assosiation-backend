@@ -10,8 +10,11 @@ const verificationRecordSchema = new mongoose.Schema(
       required: true
     },
     documentNumber: { type: String, trim: true, default: '' },
-    // Stored in restricted directory outside /uploads (PL-VER-06)
-    filePath: { type: String, required: true },
+    // Persistent private storage in MongoDB (survives serverless redeploys/cold starts)
+    // fileData is select:false so list endpoints stay lightweight (PL-VER-06)
+    filePath: { type: String, default: '' },
+    fileData: { type: Buffer, default: null, select: false },
+    mimeType: { type: String, default: '' },
     originalName: { type: String, required: true },
     domainMatchChecked: { type: Boolean, default: false },
     status: {

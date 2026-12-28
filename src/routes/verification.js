@@ -26,13 +26,7 @@ import { getOrCreateVerification, runVerificationChecks } from '../services/veri
 
 const PRIVATE_UPLOAD_DIR = ensureDir(UPLOAD_DIR);
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, PRIVATE_UPLOAD_DIR),
-  filename: (_req, file, cb) => {
-    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    cb(null, `${Date.now()}-${safeName}`);
-  }
-});
+const storage = multer.memoryStorage();
 
 const upload = multer({
   storage,
@@ -116,12 +110,15 @@ async function handleDocumentUpload(req, res) {
 
     const domainMatchChecked = checkDomainMatch(company);
 
+    const safeName = `${Date.now()}-${req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
     const record = await VerificationRecord.create({
       companyId: company._id,
       submittedBy: req.user._id,
       documentType: documentType || 'ntn',
       documentNumber: documentNumber || '',
-      filePath: req.file.filename,
+      filePath: safeName,
+      fileData: req.file.buffer,
+      mimeType: req.file.mimetype || 'application/octet-stream',
       originalName: req.file.originalname,
       domainMatchChecked
     });
@@ -148,7 +145,9 @@ async function handleDocumentUpload(req, res) {
       console.error('[VERIFY] Auto-recheck after document upload failed:', err.message);
     }
 
-    res.status(201).json({ record, verification });
+    const recordObj = record.toObject();
+    delete recordObj.fileData;
+    res.status(201).json({ record: recordObj, verification });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -173,7 +172,7 @@ router.get('/me', authenticate, async (req, res) => {
 // PL-VER-06: Restricted access document download (owner or authorized admin/moderator/auditor only)
 router.get('/document/:id', authenticate, async (req, res) => {
   try {
-    const record = await VerificationRecord.findById(req.params.id);
+    const record = await VerificationRecord.findById(req.params.id).select('+fileData');
     if (!record) return res.status(404).json({ error: 'Verification record not found.' });
 
     const isOwner = req.user.companyId && String(req.user.companyId) === String(record.companyId);
@@ -182,8 +181,24 @@ router.get('/document/:id', authenticate, async (req, res) => {
       return res.status(403).json({ error: 'Restricted access: unauthorized to view verification documents.' });
     }
 
-    const fullPath = path.join(PRIVATE_UPLOAD_DIR, record.filePath);
-    if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'File no longer available.' });
+    // Primary: serve persistent file buffer stored in MongoDB
+    if (record.fileData && record.fileData.length > 0) {
+      const ext = path.extname(record.originalName || '').toLowerCase();
+      const mimeMap = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+      const contentType = record.mimeType || mimeMap[ext] || 'application/octet-stream';
+      const safeDownloadName = String(record.originalName || 'document').replace(/["\r\n]/g, '_');
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Disposition', `inline; filename="${safeDownloadName}"`);
+      return res.send(record.fileData);
+    }
+
+    // Fallback: legacy local disk upload
+    const fullPath = path.join(PRIVATE_UPLOAD_DIR, record.filePath || '');
+    if (!record.filePath || !fs.existsSync(fullPath)) {
+      return res.status(404).json({
+        error: 'This document was uploaded before persistent storage was enabled and is no longer available. Please ask the company to re-upload it.'
+      });
+    }
     res.download(fullPath, record.originalName);
   } catch (err) {
     res.status(500).json({ error: err.message });

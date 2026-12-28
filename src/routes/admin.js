@@ -829,16 +829,27 @@ router.get('/team', requireRoles('super_admin', 'content_editor', 'moderator'), 
 function validateTeamMember(body) {
   const name = String(body.name || '').trim();
   const role = String(body.role || '').trim();
+  const company = String(body.company || '').trim();
   const description = String(body.description || '').trim();
   const photoUrl = String(body.photoUrl || '').trim();
   if (!name) return { error: 'Name is required.' };
   if (name.length > 80) return { error: 'Name must be 80 characters or fewer.' };
   if (role.length > 120) return { error: 'Role must be 120 characters or fewer.' };
+  if (company.length > 120) return { error: 'Company must be 120 characters or fewer.' };
   if (description.length > 300) return { error: 'Description must be 300 characters or fewer.' };
   if (photoUrl && (!photoUrl.startsWith('data:image/') || photoUrl.length > 300000)) {
     return { error: 'Photo must be a compressed image under 300 KB.' };
   }
-  return { value: { name, role, description, photoUrl } };
+  const rawLinks = body.socialLinks && typeof body.socialLinks === 'object' ? body.socialLinks : {};
+  const socialLinks = {
+    linkedin: String(rawLinks.linkedin || '').trim(),
+    facebook: String(rawLinks.facebook || '').trim(),
+    twitter: String(rawLinks.twitter || '').trim(),
+    github: String(rawLinks.github || '').trim(),
+    instagram: String(rawLinks.instagram || '').trim(),
+    website: String(rawLinks.website || '').trim()
+  };
+  return { value: { name, role, company, description, photoUrl, socialLinks } };
 }
 
 router.post('/team', requireRoles('super_admin', 'content_editor'), async (req, res) => {
@@ -956,6 +967,34 @@ router.patch('/companies/:id', requireRoles('super_admin', 'membership_officer',
           company.socialLinks[network] = String(body.socialLinks[network]).trim();
         }
       }
+    }
+
+    if (body.teamMembers !== undefined) {
+      if (!Array.isArray(body.teamMembers)) {
+        return res.status(400).json({ error: 'teamMembers must be a list.' });
+      }
+      company.teamMembers = body.teamMembers
+        .filter((m) => m && typeof m === 'object')
+        .map((m) => ({
+          firstName: String(m.firstName || '').trim(),
+          lastName: String(m.lastName || '').trim(),
+          role: String(m.role || '').trim(),
+          favoriteProject: String(m.favoriteProject || '').trim(),
+          photoUrl: String(m.photoUrl || '').trim(),
+          bio: String(m.bio || '').trim(),
+          longBio: String(m.longBio || '').trim(),
+          tags: Array.isArray(m.tags) ? m.tags.map((t) => String(t).trim()).filter(Boolean) : [],
+          featured: Boolean(m.featured),
+          socialLinks: {
+            linkedin: String(m.socialLinks?.linkedin || '').trim(),
+            facebook: String(m.socialLinks?.facebook || '').trim(),
+            twitter: String(m.socialLinks?.twitter || '').trim(),
+            github: String(m.socialLinks?.github || '').trim(),
+            instagram: String(m.socialLinks?.instagram || '').trim(),
+            website: String(m.socialLinks?.website || '').trim()
+          }
+        }))
+        .slice(0, 100);
     }
 
     await company.save();
