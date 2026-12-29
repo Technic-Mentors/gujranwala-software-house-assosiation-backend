@@ -5,6 +5,7 @@ import Company from '../models/Company.js';
 import Product from '../models/Product.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
+import { SELECTION_LIMITS, SERVICE_GROUPS, INDUSTRY_DOMAINS, TECHNOLOGY_GROUPS } from '../config/taxonomyCatalog.js';
 
 const router = express.Router();
 
@@ -23,9 +24,12 @@ router.get('/', async (_req, res) => {
       categories,
       serviceCategories,
       productCategories,
-      technologies: lists.filter((l) => l.listType === 'technology').map((l) => l.name),
-      industries: lists.filter((l) => l.listType === 'industry').map((l) => l.name),
+      serviceGroups: SERVICE_GROUPS,
+      technologyGroups: TECHNOLOGY_GROUPS,
+      technologies: TECHNOLOGY_GROUPS.flatMap((g) => g.items),
+      industries: INDUSTRY_DOMAINS,
       locations: lists.filter((l) => l.listType === 'location').map((l) => l.name),
+      limits: SELECTION_LIMITS,
       controlledLists: lists
     });
   } catch (err) {

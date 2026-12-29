@@ -5,6 +5,7 @@ const serviceItemSchema = new mongoose.Schema(
     categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category' },
     name: { type: String, required: true, trim: true },
     slug: { type: String, trim: true },
+    isPrimary: { type: Boolean, default: false },
     focusShare: { type: Number, min: 0, max: 100, default: 0 },
     description: { type: String, trim: true, default: '' }
   },

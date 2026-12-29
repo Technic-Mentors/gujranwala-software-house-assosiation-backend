@@ -9,6 +9,7 @@ import User from '../models/User.js';
 import VerificationRecord from '../models/VerificationRecord.js';
 import { authenticate, optionalAuth } from '../middleware/auth.js';
 import { recordAudit } from '../utils/audit.js';
+import { SELECTION_LIMITS } from '../config/taxonomyCatalog.js';
 import { PUBLIC_UPLOAD_DIR, ensureDir } from '../config/paths.js';
 
 const router = express.Router();
@@ -374,6 +375,27 @@ router.put('/me/profile', authenticate, async (req, res) => {
 
     if (typeof updates.tagline === 'string' && updates.tagline.length > 120) {
       return res.status(400).json({ error: 'Tagline must be 120 characters or fewer.' });
+    }
+
+    // Prevent tag dilution with strict per-company selection limits
+    if (Array.isArray(updates.services)) {
+      if (updates.services.length > SELECTION_LIMITS.services) {
+        return res.status(400).json({ error: `You can select up to ${SELECTION_LIMITS.services} primary services.` });
+      }
+      if (updates.services.length > 0) {
+        let primaryIdx = updates.services.findIndex((s) => Boolean(s?.isPrimary));
+        if (primaryIdx === -1) primaryIdx = 0;
+        updates.services = updates.services.map((s, idx) => ({ ...s, isPrimary: idx === primaryIdx }));
+      }
+    }
+    if (Array.isArray(updates.industries) && updates.industries.length > SELECTION_LIMITS.industries) {
+      return res.status(400).json({ error: `You can select up to ${SELECTION_LIMITS.industries} industry domains.` });
+    }
+    if (Array.isArray(updates.technologies) && updates.technologies.length > SELECTION_LIMITS.technologies) {
+      return res.status(400).json({ error: `You can select up to ${SELECTION_LIMITS.technologies} core technologies.` });
+    }
+    if (Array.isArray(updates.portfolio) && updates.portfolio.length > SELECTION_LIMITS.portfolio) {
+      return res.status(400).json({ error: `You can add up to ${SELECTION_LIMITS.portfolio} portfolio case studies.` });
     }
 
     // Profile edits go live immediately. The audit log keeps a record of the change.
