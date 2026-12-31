@@ -66,17 +66,23 @@ async function broadcastCommitteePost(item) {
     if (!emails.length) return;
 
     const detailUrl = `${getClientBaseUrl()}/announcements/${item.slug || item._id}`;
+    const attendanceUrl = item.type === 'event' ? buildAttendanceUrl(item) : '';
+    const qrDataUrl = attendanceUrl ? await buildQrDataUrl(attendanceUrl) : '';
     const eventDate = item.eventDate
-      ? new Date(item.eventDate).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })
+      ? new Date(item.eventDate).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
       : '';
-    const subject = `${BRAND.shortName} ${item.type === 'event' ? 'New Event' : 'Announcement'}: ${item.title}`;
+    const subject = `${BRAND.shortName} ${item.type === 'event' ? 'Reserve Your Seat' : 'Announcement'}: ${item.title}`;
     const html = committeePostEmailHtml({
       type: item.type,
       title: item.title,
       summary: item.summary,
+      body: item.body,
       eventDate,
+      eventTime: item.eventTime,
       location: item.location,
-      detailUrl
+      detailUrl,
+      attendanceUrl,
+      qrDataUrl
     });
 
     // Send safely in batches so a single bounce never blocks publishing

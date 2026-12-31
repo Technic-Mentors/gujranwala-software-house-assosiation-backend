@@ -101,6 +101,8 @@ export function brandEmail({ title = BRAND.shortName, preheader = '', contentHtm
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="supported-color-schemes" content="light only" />
   <title>${escapeHtml(title)}</title>
 </head>
 <body style="margin:0;padding:0;background:${COLORS.sand};font-family:'Plus Jakarta Sans',Arial,Helvetica,sans-serif;">
@@ -113,11 +115,10 @@ export function brandEmail({ title = BRAND.shortName, preheader = '', contentHtm
             <td style="height:5px;line-height:5px;font-size:0;background:${COLORS.rust};">&nbsp;</td>
           </tr>
           <tr>
-            <td align="center" style="padding:26px 30px 22px;background:${COLORS.sand};border-bottom:1px solid ${COLORS.sandBorder};">
-              <a href="${home}" target="_blank" rel="noopener noreferrer">
-                <img src="${logo}" alt="${escapeHtml(BRAND.name)} (${escapeHtml(BRAND.shortName)})" width="250" style="display:block;max-width:250px;height:auto;border:0;" />
+            <td align="center" style="padding:24px 30px;background:${COLORS.sand};border-bottom:1px solid ${COLORS.sandBorder};">
+              <a href="${home}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#ffffff;border:1px solid #e5d8c5;border-radius:12px;padding:10px 20px;text-decoration:none;">
+                <img src="${logo}" alt="${escapeHtml(BRAND.shortName)}" width="210" style="display:block;max-width:210px;height:auto;border:0;" />
               </a>
-              <div style="margin-top:8px;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:${COLORS.ink};">${escapeHtml(BRAND.name)}</div>
             </td>
           </tr>
           <tr>
@@ -466,39 +467,190 @@ export function eventAttendanceEmailHtml({
   });
 }
 
-/** Branded notification email sent to registered users when an admin publishes a new announcement or event. */
+/** Branded event/announcement email modeled on the official GSHA event poster layout. */
 export function committeePostEmailHtml({
   type = 'announcement',
   title = '',
   summary = '',
+  body = '',
   eventDate = '',
+  eventTime = '',
   location = '',
-  detailUrl = ''
+  detailUrl = '',
+  attendanceUrl = '',
+  qrDataUrl = ''
 }) {
   const isEvent = type === 'event';
-  const label = isEvent ? 'New Event' : 'New Announcement';
-  const buttonHtml = detailUrl
-    ? `<p style="margin:20px 0;">
-      <a href="${escapeHtml(detailUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;background:${COLORS.rust};color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;">${isEvent ? 'View Event &amp; Attendance QR' : 'Read Announcement'}</a>
-    </p>`
+  const ctaUrl = (isEvent && attendanceUrl) ? attendanceUrl : detailUrl;
+  const displayHost = (() => {
+    try {
+      const u = new URL(ctaUrl);
+      return `${u.hostname}${u.pathname === '/' ? '' : u.pathname}`;
+    } catch {
+      return 'gsha.pk';
+    }
+  })();
+
+  if (!isEvent) {
+    const buttonHtml = detailUrl
+      ? `<p style="margin:22px 0;text-align:center;">
+        <a href="${escapeHtml(detailUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;background:#042436;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:700;font-size:13px;">Read Full Announcement</a>
+      </p>`
+      : '';
+    return brandEmail({
+      title: `${BRAND.shortName} Announcement: ${title}`,
+      preheader: summary || title,
+      contentHtml: [
+        eyebrow('Official Announcement'),
+        heading(title),
+        summary ? paragraph(escapeHtml(summary)) : '',
+        body ? paragraph(escapeHtml(body).replace(/\n/g, '<br/>')) : '',
+        buttonHtml,
+        paragraph('Best regards,'),
+        paragraph(BRAND.name)
+      ].join('')
+    });
+  }
+
+  const qrBlock = qrDataUrl
+    ? `<td style="padding-left:16px;border-left:1px solid #decfb8;vertical-align:middle;white-space:nowrap;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td style="vertical-align:middle;">
+              <img src="${qrDataUrl}" alt="Scan to Register" width="56" height="56" style="display:block;border:1px solid #e5d8c5;border-radius:6px;background:#ffffff;padding:2px;" />
+            </td>
+            <td style="padding-left:8px;vertical-align:middle;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.3;color:#042436;font-weight:600;">
+              Scan to<br/>Register
+            </td>
+          </tr>
+        </table>
+      </td>`
     : '';
 
-  return brandEmail({
-    title: `${BRAND.shortName} ${label}: ${title}`,
-    preheader: summary || title,
-    contentHtml: [
-      eyebrow(`Website Committee · ${label}`),
-      heading(title),
-      summary ? paragraph(escapeHtml(summary)) : '',
-      isEvent && (eventDate || location)
-        ? `<div style="margin:0 0 16px;padding:14px 16px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-radius:10px;color:${COLORS.ink};font-size:13px;line-height:1.7;">
-            ${eventDate ? `<div><strong>Date:</strong> ${escapeHtml(eventDate)}</div>` : ''}
-            ${location ? `<div><strong>Location:</strong> ${escapeHtml(location)}</div>` : ''}
-          </div>`
-        : '',
-      buttonHtml,
-      paragraph(`Best regards,`),
-      paragraph(BRAND.name)
-    ].join('')
-  });
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <meta name="color-scheme" content="light only" />
+    <meta name="supported-color-schemes" content="light only" />
+    <title>${escapeHtml(title)}</title>
+  </head>
+  <body style="margin:0;padding:0;background:#ede3d2;font-family:Arial,Helvetica,sans-serif;color:#042436;">
+    <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(summary || title)}</span>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ede3d2;padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#f9f3e9;border:1px solid #decfb8;border-radius:14px;overflow:hidden;">
+            <!-- Header Brand -->
+            <tr>
+              <td align="center" style="padding:28px 24px 10px;">
+                <div style="display:inline-block;background:#ffffff;border:1px solid #e5d8c5;border-radius:12px;padding:10px 22px;">
+                  <div style="font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1;color:#042436;">
+                    G<span style="color:#b85232;">@</span>SHA
+                  </div>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Eyebrow Pill -->
+            <tr>
+              <td align="center" style="padding:14px 24px 6px;">
+                <span style="display:inline-block;padding:6px 16px;background:#f2dfd3;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#a0401d;">
+                  OFFICIAL GSHA EVENT
+                </span>
+              </td>
+            </tr>
+
+            <!-- Two-Tone Hero Headline -->
+            <tr>
+              <td align="center" style="padding:12px 24px 6px;">
+                <div style="font-size:44px;font-weight:900;line-height:0.98;letter-spacing:-0.5px;text-transform:uppercase;color:#c25934;">
+                  RESERVE
+                </div>
+                <div style="font-size:44px;font-weight:900;line-height:1.02;letter-spacing:-0.5px;text-transform:uppercase;color:#042436;">
+                  YOUR SEAT
+                </div>
+              </td>
+            </tr>
+
+            <!-- Event Title & Summary -->
+            <tr>
+              <td align="center" style="padding:14px 32px 10px;">
+                <div style="font-size:17px;font-weight:800;letter-spacing:0.3px;text-transform:uppercase;color:#a0401d;line-height:1.3;">
+                  ${escapeHtml(title)}
+                </div>
+                ${summary ? `<p style="margin:8px 0 0;font-size:14px;color:#1e3a4a;line-height:1.5;font-weight:500;">${escapeHtml(summary)}</p>` : ''}
+              </td>
+            </tr>
+
+            ${body ? `
+            <tr>
+              <td align="center" style="padding:4px 36px 18px;">
+                <div style="border-top:1px solid #e3d6c3;padding-top:14px;font-size:13px;color:#2c4452;line-height:1.65;">
+                  ${escapeHtml(body).replace(/\n/g, '<br/>')}
+                </div>
+              </td>
+            </tr>` : ''}
+
+            <!-- 3-Column Date / Time / Venue + RSVP Box -->
+            <tr>
+              <td style="padding:8px 24px 26px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fdf8f0;border:1px solid #decfb8;border-top:3px solid #c25934;border-radius:10px;overflow:hidden;">
+                  <tr>
+                    <td style="padding:16px 14px;width:36%;vertical-align:top;border-right:1px solid #e3d6c3;">
+                      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#a0401d;margin-bottom:4px;">DATE</div>
+                      <div style="font-size:13px;font-weight:700;color:#042436;line-height:1.35;">${escapeHtml(eventDate || 'To be announced')}</div>
+                    </td>
+                    <td style="padding:16px 14px;width:28%;vertical-align:top;border-right:1px solid #e3d6c3;">
+                      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#a0401d;margin-bottom:4px;">TIME</div>
+                      <div style="font-size:13px;font-weight:700;color:#042436;line-height:1.35;">${escapeHtml(eventTime || 'TBA')}</div>
+                    </td>
+                    <td style="padding:16px 14px;width:36%;vertical-align:top;">
+                      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#a0401d;margin-bottom:4px;">VENUE</div>
+                      <div style="font-size:13px;font-weight:700;color:#042436;line-height:1.35;">${escapeHtml(location || 'TBA')}</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colspan="3" align="center" style="border-top:1px solid #e3d6c3;padding:14px 16px 18px;">
+                      <div style="font-size:10px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#042436;margin-bottom:12px;">
+                        LIMITED SEATS &nbsp;&bull;&nbsp; REGISTRATION MANDATORY FOR ATTENDANCE
+                      </div>
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td style="vertical-align:middle;">
+                            <a href="${escapeHtml(ctaUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 18px;background:#f5e5d9;border:1px solid #c25934;border-radius:8px;color:#042436;text-decoration:none;font-size:12px;font-weight:700;">
+                              Confirm Your Attendance${displayHost && displayHost.length <= 28 ? ` at ${escapeHtml(displayHost)}` : ''}
+                            </a>
+                          </td>
+                          ${qrBlock}
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Bottom Navy Bar with Terracotta Stripe -->
+            <tr>
+              <td style="border-top:4px solid #a0401d;background:#042436;padding:12px 24px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="font-size:10px;font-weight:700;letter-spacing:0.9px;text-transform:uppercase;color:#f9f3e9;">
+                      GUJRANWALA SOFTWARE HOUSE ASSOCIATION
+                    </td>
+                    <td align="right" style="font-size:11px;font-weight:600;color:#f9f3e9;">
+                      <a href="https://gsha.pk" target="_blank" rel="noopener noreferrer" style="color:#f9f3e9;text-decoration:none;">gsha.pk</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 }
