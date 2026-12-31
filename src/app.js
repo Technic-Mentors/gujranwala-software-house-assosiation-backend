@@ -7,6 +7,8 @@ import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 import Company from './models/Company.js';
+import CommitteeItem from './models/CommitteeItem.js';
+import TeamMember from './models/TeamMember.js';
 import { Category } from './models/Taxonomy.js';
 import { PUBLIC_UPLOAD_DIR } from './config/paths.js';
 import { errorLogger, captureApiError, formatPublicError } from './middleware/errorLogger.js';
@@ -20,6 +22,7 @@ import reportRoutes from './routes/reports.js';
 import adminRoutes from './routes/admin.js';
 import contentRoutes from './routes/content.js';
 import jobRoutes from './routes/jobs.js';
+import committeeRoutes from './routes/committee.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -99,29 +102,41 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/content', contentRoutes);
 app.use('/api/jobs', jobRoutes);
+app.use('/api/committee', committeeRoutes);
 
 // PL-SEO-01: Dynamic Sitemap & Robots.txt
 app.get('/sitemap.xml', async (req, res) => {
   try {
-    const baseUrl = process.env.CLIENT_URL || `${req.protocol}://${req.get('host')}`;
-    const [companies, categories] = await Promise.all([
+    const baseUrl = (process.env.CLIENT_URL || `${req.protocol}://${req.get('host')}`).split(',')[0].trim().replace(/\/+$/, '');
+    const [companies, categories, announcements, team] = await Promise.all([
       Company.find({ listingStatus: 'approved' }).select('slug updatedAt').lean(),
-      Category.find({ isRetired: false }).select('slug type').lean()
+      Category.find({ isRetired: false }).select('slug type').lean(),
+      CommitteeItem.find({ status: 'published' }).select('slug _id updatedAt').lean(),
+      TeamMember.find({}).select('slug name _id updatedAt').lean()
     ]);
 
-    const urls = [
-      `${baseUrl}/`,
-      `${baseUrl}/directory`,
-      `${baseUrl}/city/gujranwala`,
-      `${baseUrl}/page/verification-levels`,
-      `${baseUrl}/page/eligibility`,
-      ...categories.map((c) => `${baseUrl}/${c.type === 'product' ? 'products' : 'services'}/${c.slug}`),
-      ...companies.map((c) => `${baseUrl}/companies/${c.slug}`)
+    const toSlug = (val) => String(val || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const entries = [
+      { loc: `${baseUrl}/` },
+      { loc: `${baseUrl}/directory` },
+      { loc: `${baseUrl}/city/gujranwala` },
+      { loc: `${baseUrl}/announcements` },
+      { loc: `${baseUrl}/jobs` },
+      { loc: `${baseUrl}/faq` },
+      { loc: `${baseUrl}/contact` },
+      { loc: `${baseUrl}/page/about-us` },
+      { loc: `${baseUrl}/page/verification-levels` },
+      { loc: `${baseUrl}/page/eligibility` },
+      { loc: `${baseUrl}/page/code-of-conduct` },
+      ...categories.map((c) => ({ loc: `${baseUrl}/${c.type === 'product' ? 'products' : 'services'}/${c.slug}` })),
+      ...companies.map((c) => ({ loc: `${baseUrl}/company/${c.slug}`, lastmod: c.updatedAt })),
+      ...announcements.map((a) => ({ loc: `${baseUrl}/announcements/${a.slug || a._id}`, lastmod: a.updatedAt })),
+      ...team.map((m) => ({ loc: `${baseUrl}/team/${m.slug || toSlug(m.name) || m._id}`, lastmod: m.updatedAt }))
     ];
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}
+${entries.map((e) => `  <url><loc>${e.loc}</loc>${e.lastmod ? `<lastmod>${new Date(e.lastmod).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`).join('\n')}
 </urlset>`;
 
     res.header('Content-Type', 'application/xml');

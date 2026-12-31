@@ -429,3 +429,76 @@ export function jobApplicantDigestEmailHtml({ companyName = '', jobs = [] }) {
     contentHtml
   });
 }
+
+/** Branded confirmation email sent when a user confirms event attendance. */
+export function eventAttendanceEmailHtml({
+  eventTitle = '',
+  eventDate = '',
+  eventTime = '',
+  location = '',
+  personCount = 1,
+  personNames = [],
+  phone = '',
+  email = ''
+}) {
+  const namesList = personNames.length > 0
+    ? personNames.map((n) => `<li>${escapeHtml(n)}</li>`).join('')
+    : '';
+  return brandEmail({
+    title: `Attendance Confirmed: ${eventTitle}`,
+    preheader: `Your attendance for ${eventTitle} is confirmed.`,
+    contentHtml: [
+      eyebrow('Attendance confirmed'),
+      heading(eventTitle || 'Event Check-In Confirmed'),
+      paragraph(`Thank you for confirming your attendance. Below are your check-in details:`),
+      `<div style="margin:0 0 20px;padding:16px 18px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-left:3px solid ${COLORS.rust};border-radius:0 10px 10px 0;color:${COLORS.ink};font-size:13px;line-height:1.8;">
+        ${eventDate ? `<div><strong>Date:</strong> ${escapeHtml(eventDate)}</div>` : ''}
+        ${eventTime ? `<div><strong>Time:</strong> ${escapeHtml(eventTime)}</div>` : ''}
+        ${location ? `<div><strong>Location:</strong> ${escapeHtml(location)}</div>` : ''}
+        <div><strong>Number of persons:</strong> ${Number(personCount) || 1}</div>
+        ${namesList ? `<div><strong>Attendees:</strong><ul style="margin:4px 0 0 18px;padding:0;">${namesList}</ul></div>` : ''}
+        ${phone ? `<div><strong>Phone:</strong> ${escapeHtml(phone)}</div>` : ''}
+        ${email ? `<div><strong>Email:</strong> ${escapeHtml(email)}</div>` : ''}
+      </div>`,
+      paragraph('We look forward to seeing you there!'),
+      paragraph(BRAND.name)
+    ].join('')
+  });
+}
+
+/** Branded notification email sent to registered users when an admin publishes a new announcement or event. */
+export function committeePostEmailHtml({
+  type = 'announcement',
+  title = '',
+  summary = '',
+  eventDate = '',
+  location = '',
+  detailUrl = ''
+}) {
+  const isEvent = type === 'event';
+  const label = isEvent ? 'New Event' : 'New Announcement';
+  const buttonHtml = detailUrl
+    ? `<p style="margin:20px 0;">
+      <a href="${escapeHtml(detailUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;background:${COLORS.rust};color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;">${isEvent ? 'View Event &amp; Attendance QR' : 'Read Announcement'}</a>
+    </p>`
+    : '';
+
+  return brandEmail({
+    title: `${BRAND.shortName} ${label}: ${title}`,
+    preheader: summary || title,
+    contentHtml: [
+      eyebrow(`Website Committee · ${label}`),
+      heading(title),
+      summary ? paragraph(escapeHtml(summary)) : '',
+      isEvent && (eventDate || location)
+        ? `<div style="margin:0 0 16px;padding:14px 16px;background:${COLORS.sand};border:1px solid ${COLORS.sandBorder};border-radius:10px;color:${COLORS.ink};font-size:13px;line-height:1.7;">
+            ${eventDate ? `<div><strong>Date:</strong> ${escapeHtml(eventDate)}</div>` : ''}
+            ${location ? `<div><strong>Location:</strong> ${escapeHtml(location)}</div>` : ''}
+          </div>`
+        : '',
+      buttonHtml,
+      paragraph(`Best regards,`),
+      paragraph(BRAND.name)
+    ].join('')
+  });
+}

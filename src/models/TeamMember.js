@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const teamMemberSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },
+    slug: { type: String, trim: true, lowercase: true, default: '', index: true },
     role: { type: String, trim: true, maxlength: 120, default: '' },
     company: { type: String, trim: true, maxlength: 120, default: '' },
     description: { type: String, trim: true, maxlength: 300, default: '' },

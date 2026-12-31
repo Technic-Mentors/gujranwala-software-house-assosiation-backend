@@ -1,4 +1,6 @@
 import express from 'express';
+import mongoose from 'mongoose';
+import slugify from 'slugify';
 import ContentPage from '../models/ContentPage.js';
 import TeamMember from '../models/TeamMember.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
@@ -19,7 +21,11 @@ router.get('/', async (_req, res) => {
 router.get('/team', async (_req, res) => {
   try {
     const members = await TeamMember.find({}).sort({ order: 1, createdAt: 1 }).lean();
-    res.json({ members });
+    const normalized = members.map((m) => ({
+      ...m,
+      slug: m.slug || slugify(m.name || '', { lower: true, strict: true }) || String(m._id)
+    }));
+    res.json({ members: normalized });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -27,9 +33,18 @@ router.get('/team', async (_req, res) => {
 
 router.get('/team/:id', async (req, res) => {
   try {
-    const member = await TeamMember.findById(req.params.id).lean();
+    const param = String(req.params.id || '').trim();
+    const isObjId = mongoose.Types.ObjectId.isValid(param);
+    let member = await TeamMember.findOne(
+      isObjId ? { $or: [{ slug: param.toLowerCase() }, { _id: param }] } : { slug: param.toLowerCase() }
+    ).lean();
+    // Fallback for legacy members without stored slug field
+    if (!member && !isObjId) {
+      const all = await TeamMember.find({}).lean();
+      member = all.find((m) => slugify(m.name || '', { lower: true, strict: true }) === param.toLowerCase()) || null;
+    }
     if (!member) return res.status(404).json({ error: 'Team member not found.' });
-    res.json({ member });
+    res.json({ member: { ...member, slug: member.slug || slugify(member.name || '', { lower: true, strict: true }) || String(member._id) } });
   } catch {
     res.status(404).json({ error: 'Team member not found.' });
   }

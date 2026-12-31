@@ -849,7 +849,8 @@ function validateTeamMember(body) {
     instagram: String(rawLinks.instagram || '').trim(),
     website: String(rawLinks.website || '').trim()
   };
-  return { value: { name, role, company, description, photoUrl, socialLinks } };
+  const slug = slugify(name, { lower: true, strict: true }) || '';
+  return { value: { name, slug, role, company, description, photoUrl, socialLinks } };
 }
 
 router.post('/team', requireRoles('super_admin', 'content_editor'), async (req, res) => {
