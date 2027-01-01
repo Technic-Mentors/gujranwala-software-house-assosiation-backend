@@ -190,6 +190,19 @@ function validateItem(body) {
   const registrationOpen = body.registrationOpen !== undefined ? Boolean(body.registrationOpen) : true;
   const attendanceLink = String(body.attendanceLink || '').trim().slice(0, 500);
 
+  const rawSpeaker = body.speaker && typeof body.speaker === 'object' ? body.speaker : {};
+  const speakerPhoto = String(rawSpeaker.photoUrl || '').trim();
+  if (speakerPhoto && speakerPhoto.startsWith('data:image/') && speakerPhoto.length > 250000) {
+    return { error: 'Speaker photo is too large. Please upload a smaller image.' };
+  }
+  const speaker = {
+    label: String(rawSpeaker.label || 'Keynote Speaker').trim().slice(0, 60) || 'Keynote Speaker',
+    name: String(rawSpeaker.name || '').trim().slice(0, 120),
+    title: String(rawSpeaker.title || '').trim().slice(0, 200),
+    bio: String(rawSpeaker.bio || '').trim().slice(0, 300),
+    photoUrl: speakerPhoto
+  };
+
   return {
     value: {
       type,
@@ -204,6 +217,7 @@ function validateItem(body) {
       maxAttendees,
       registrationOpen,
       attendanceLink,
+      speaker,
       status
     }
   };

@@ -32,6 +32,14 @@ const committeeItemSchema = new mongoose.Schema(
     // Built-in check-in token + optional external attendance URL
     attendanceCode: { type: String, trim: true, default: '', index: true },
     attendanceLink: { type: String, trim: true, default: '', maxlength: 500 },
+    // Optional keynote / guest speaker profile for events
+    speaker: {
+      label: { type: String, trim: true, default: 'Keynote Speaker', maxlength: 60 },
+      name: { type: String, trim: true, default: '', maxlength: 120 },
+      title: { type: String, trim: true, default: '', maxlength: 200 },
+      bio: { type: String, trim: true, default: '', maxlength: 300 },
+      photoUrl: { type: String, default: '' }
+    },
     status: { type: String, enum: ['published', 'draft'], default: 'published', index: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
   },
